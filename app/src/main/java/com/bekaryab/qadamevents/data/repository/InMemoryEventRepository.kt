@@ -49,6 +49,14 @@ class InMemoryEventRepository : EventRepository {
         return Result.success(Unit)
     }
 
+    override suspend fun setArchived(id: String, archived: Boolean): Result<Event> {
+        val current = _events.value.firstOrNull { it.id == id }
+            ?: return Result.failure(NoSuchElementException("Event not found"))
+        val updated = current.copy(isArchived = archived)
+        _events.value = _events.value.map { if (it.id == id) updated else it }
+        return Result.success(updated)
+    }
+
     override var shouldFail: Boolean = false
 
     override suspend fun getEvents(): Result<List<Event>> = simulated {

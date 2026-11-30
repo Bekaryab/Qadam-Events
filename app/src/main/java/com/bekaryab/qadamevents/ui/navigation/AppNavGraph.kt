@@ -11,7 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+import com.bekaryab.qadamevents.data.repository.FcmTokenRepository
+import com.bekaryab.qadamevents.domain.repository.AnalyticsRepository
+import com.bekaryab.qadamevents.domain.repository.AnalyticsScreens
 import com.bekaryab.qadamevents.domain.repository.AuthRepository
+import com.bekaryab.qadamevents.notifications.NotificationPermissionEffect
 import com.bekaryab.qadamevents.ui.auth.LoginScreen
 import com.bekaryab.qadamevents.ui.auth.LoginViewModel
 import com.bekaryab.qadamevents.ui.auth.RegisterScreen
@@ -40,6 +44,15 @@ fun AppNavGraph(
     val authRepository: AuthRepository = koinInject()
     val sessionUser by authRepository.authState.collectAsState()
 
+    val analyticsRepository: AnalyticsRepository = koinInject()
+    val fcmTokenRepository: FcmTokenRepository = koinInject()
+
+    LaunchedEffect(sessionUser?.uid) {
+        if (sessionUser?.uid != null) {
+            fcmTokenRepository.syncCurrentToken()
+        }
+    }
+
     // null = session is still resolving.
     var destination by rememberSaveable {
         mutableStateOf<String?>(null)
@@ -52,6 +65,13 @@ fun AppNavGraph(
             }
         } else if (destination == null || destination == "home") {
             destination = "login"
+        }
+    }
+
+    LaunchedEffect(destination) {
+        when (destination) {
+            "login" -> analyticsRepository.logScreenView(AnalyticsScreens.LOGIN)
+            "register" -> analyticsRepository.logScreenView(AnalyticsScreens.REGISTER)
         }
     }
 
@@ -100,6 +120,19 @@ fun AppNavGraph(
             }
 
             val currentUid = currentUser?.uid
+
+            LaunchedEffect(tab) {
+                analyticsRepository.logScreenView(
+                    when (tab) {
+                        QadamTab.Create -> AnalyticsScreens.CREATE
+                        QadamTab.Explore -> AnalyticsScreens.EXPLORE
+                        QadamTab.Reels -> AnalyticsScreens.REELS
+                        QadamTab.Profile -> AnalyticsScreens.PROFILE
+                    }
+                )
+            }
+
+            NotificationPermissionEffect()
 
             // Active events belonging to the current user.
             val myEvents = allEvents.filter {
@@ -152,8 +185,12 @@ fun AppNavGraph(
 
                             ProfileScreen(
                                 email = currentUser?.email.orEmpty(),
+                                currentUid = currentUid,
 
                                 onLogout = {
+                                    exploreViewModel.resetUserState()
+                                    createViewModel.resetForm()
+                                    manageViewModel.consumeFeedback()
                                     loginViewModel.logout()
                                     registerViewModel.resetState()
                                     destination = "login"
@@ -179,24 +216,15 @@ fun AppNavGraph(
                                 },
 
                                 onArchiveEvent = { event ->
-                                    manageViewModel.archiveEvent(
-                                        event.id,
-                                        currentUid
-                                    )
+                                    manageViewModel.archiveEvent(event, currentUid)
                                 },
 
                                 onRestoreEvent = { event ->
-                                    manageViewModel.restoreEvent(
-                                        event.id,
-                                        currentUid
-                                    )
+                                    manageViewModel.restoreEvent(event, currentUid)
                                 },
 
                                 onDeleteEvent = { event ->
-                                    manageViewModel.deleteEvent(
-                                        event.id,
-                                        currentUid
-                                    )
+                                    manageViewModel.deleteEvent(event, currentUid)
                                 },
 
                                 manageNotice = manageState.notice,

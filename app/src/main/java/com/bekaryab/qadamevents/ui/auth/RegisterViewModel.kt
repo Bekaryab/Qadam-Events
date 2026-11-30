@@ -1,6 +1,5 @@
 package com.bekaryab.qadamevents.ui.auth
 
-import android.util.Patterns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bekaryab.qadamevents.domain.repository.AuthRepository
@@ -18,6 +17,7 @@ class RegisterViewModel(
     fun resetState() {
         _uiState.value = AuthUiState()
     }
+
     fun register(
         email: String,
         password: String,
@@ -25,27 +25,12 @@ class RegisterViewModel(
     ) {
         val normalizedEmail = email.trim()
 
-        when {
-            !Patterns.EMAIL_ADDRESS
-                .matcher(normalizedEmail).matches() -> {
-                showError("Email формат.")
-                return
-            }
-
-            !normalizedEmail.endsWith("@kbtu.kz", ignoreCase = true) -> {
-                showError("Тек @kbtu.kz email .")
-                return
-            }
-
-            password.length < 6 -> {
-                showError("6")
-                return
-            }
-
-            password != confirmPassword -> {
-                showError("дҰрсытап жазшиш қасқа.")
-                return
-            }
+        val validationError = AuthValidator.emailError(normalizedEmail)
+            ?: AuthValidator.passwordError(password)
+            ?: AuthValidator.confirmPasswordError(password, confirmPassword)
+        if (validationError != null) {
+            showError(validationError)
+            return
         }
 
         viewModelScope.launch {
@@ -60,11 +45,12 @@ class RegisterViewModel(
                 onSuccess = { user ->
                     AuthUiState(
                         user = user,
-                        successMessage = "Шүкір Аллаааа"
+                        successMessage = "Account created"
                     )
                 },
                 onFailure = { error ->
-                    AuthUiState(
+                    _uiState.value.copy(
+                        isLoading = false,
                         errorMessage = error.toAuthErrorMessage()
                     )
                 }
@@ -73,8 +59,6 @@ class RegisterViewModel(
     }
 
     private fun showError(message: String) {
-        _uiState.value = AuthUiState(
-            errorMessage = message
-        )
+        _uiState.value = AuthUiState(errorMessage = message)
     }
 }

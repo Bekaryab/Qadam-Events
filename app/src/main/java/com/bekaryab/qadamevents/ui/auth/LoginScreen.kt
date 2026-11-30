@@ -55,7 +55,7 @@ fun LoginScreen(
     onLogin: (String, String) -> Unit,
     onOpenRegister: () -> Unit
 ) {
-    var phone by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
 
     Column(
@@ -108,11 +108,11 @@ fun LoginScreen(
                     )
 
                     AuthTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        label = "PHONE NUMBER",
-                        iconRes = R.drawable.ic_phone,
-                        keyboardType = KeyboardType.Phone,
+                        value = email,
+                        onValueChange = { email = it },
+                        label = "EMAIL",
+                        iconRes = R.drawable.ic_email,
+                        keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next,
                         enabled = !state.isLoading
                     )
@@ -159,7 +159,7 @@ fun LoginScreen(
                     }
 
                     SubmitButton(
-                        onClick = { onLogin(phone.trim(), password) },
+                        onClick = { onLogin(email.trim(), password) },
                         isLoading = state.isLoading
                     )
 

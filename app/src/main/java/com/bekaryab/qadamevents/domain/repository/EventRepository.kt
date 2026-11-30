@@ -1,12 +1,21 @@
 package com.bekaryab.qadamevents.domain.repository
 
 import com.bekaryab.qadamevents.domain.model.Event
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 interface EventRepository {
 
     /** All stored events as an observable list. */
     val events: StateFlow<List<Event>>
+
+    /**
+     * Observable event stream. Firestore implements this as a live snapshot
+     * listener scoped to the signed-in user; other implementations fall back
+     * to [events].
+     */
+    val eventStream: Flow<List<Event>>
+        get() = events
 
     /** Stores a new event; fails if the id already exists (no duplicates). */
     suspend fun addEvent(event: Event): Result<Event>
@@ -16,6 +25,9 @@ interface EventRepository {
 
     /** Permanently removes the event with the given id; fails if missing. */
     suspend fun deleteEvent(id: String): Result<Unit>
+
+    /** Archives or restores the event with the given id; fails if missing. */
+    suspend fun setArchived(id: String, archived: Boolean): Result<Event>
 
     /**
      * Simulation control for the SIS 4 data layer only. When true, the

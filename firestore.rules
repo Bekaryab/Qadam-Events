@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function ownsEvent(userId, data) {
+      return data.ownerUid == userId;
+    }
+
+    // User profile document (also stores the FCM token for this account).
+    match /users/{userId} {
+      allow read, create, update, delete: if isSelf(userId);
+
+      // Events are private to their owner. Queries must be scoped under the
+      // signed-in user's own document to satisfy these rules.
+      match /events/{eventId} {
+        allow read: if isSelf(userId);
+
+        allow create: if isSelf(userId)
+          && ownsEvent(userId, request.resource.data)
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0;
+
+        allow update: if isSelf(userId)
+          && ownsEvent(userId, resource.data)
+          && ownsEvent(userId, request.resource.data);
+
+        allow delete: if isSelf(userId)
+          && ownsEvent(userId, resource.data);
+      }
+    }
+
+    // Everything else is denied by default.
+  }
+}
