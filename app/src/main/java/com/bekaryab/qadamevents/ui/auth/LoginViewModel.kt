@@ -22,12 +22,17 @@ class LoginViewModel(
         when {
             !Patterns.EMAIL_ADDRESS
                 .matcher(normalizedEmail).matches() -> {
-                showError("Email форматын тексеріңіз.")
+                showError("Email.")
+                return
+            }
+
+            !normalizedEmail.endsWith("@kbtu.kz", ignoreCase = true) -> {
+                showError("Тек @kbtu.kz email")
                 return
             }
 
             password.isBlank() -> {
-                showError("Құпиясөзді енгізіңіз.")
+                showError(".")
                 return
             }
         }
@@ -44,7 +49,7 @@ class LoginViewModel(
                 onSuccess = { user ->
                     AuthUiState(
                         user = user,
-                        successMessage = "Жүйеге сәтті кірдіңіз."
+                        successMessage = "success"
                     )
                 },
                 onFailure = { error ->

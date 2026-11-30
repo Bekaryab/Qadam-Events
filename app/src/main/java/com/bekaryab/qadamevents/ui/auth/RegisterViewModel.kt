@@ -28,17 +28,22 @@ class RegisterViewModel(
         when {
             !Patterns.EMAIL_ADDRESS
                 .matcher(normalizedEmail).matches() -> {
-                showError("Email форматын тексеріңіз.")
+                showError("Email формат.")
+                return
+            }
+
+            !normalizedEmail.endsWith("@kbtu.kz", ignoreCase = true) -> {
+                showError("Тек @kbtu.kz email .")
                 return
             }
 
             password.length < 6 -> {
-                showError("Құпиясөз кемінде 6 таңба болуы керек.")
+                showError("6")
                 return
             }
 
             password != confirmPassword -> {
-                showError("Құпиясөздер бірдей емес.")
+                showError("дҰрсытап жазшиш қасқа.")
                 return
             }
         }
@@ -55,7 +60,7 @@ class RegisterViewModel(
                 onSuccess = { user ->
                     AuthUiState(
                         user = user,
-                        successMessage = "Аккаунт сәтті құрылды."
+                        successMessage = "Шүкір Аллаааа"
                     )
                 },
                 onFailure = { error ->
