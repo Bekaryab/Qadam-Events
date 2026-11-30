@@ -3,6 +3,7 @@ package com.bekaryab.qadamevents.ui.events.manage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bekaryab.qadamevents.domain.model.Event
+import com.bekaryab.qadamevents.domain.repository.AnalyticsRepository
 import com.bekaryab.qadamevents.domain.repository.EventRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,45 +17,46 @@ data class ManageUiState(
 )
 
 /**
- * Owns archive/restore/delete business operations. The repository owns the
- * data; this ViewModel only translates results into one-shot UI feedback.
+ * Owns archive/restore/delete business operations. The caller passes the event
+ * it is acting on, so operations do not race the live Firestore snapshot.
  * Every mutating call verifies the caller's expected owner UID against the
- * stored event, so one user's actions can never touch another user's events
- * even if the UI ever passes a wrong id.
+ * event's owner, so one user's actions can never touch another user's events.
  */
 class EventManageViewModel(
-    private val eventRepository: EventRepository
+    private val eventRepository: EventRepository,
+    private val analyticsRepository: AnalyticsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ManageUiState())
     val uiState = _uiState.asStateFlow()
 
-    fun archiveEvent(id: String, expectedOwnerUid: String?) {
-        mutate(id, expectedOwnerUid, "Event archived") { event ->
-            event.copy(isArchived = true)
-        }
+    fun archiveEvent(event: Event, expectedOwnerUid: String?) {
+        setArchived(event, archived = true, expectedOwnerUid)
     }
 
-    fun restoreEvent(id: String, expectedOwnerUid: String?) {
-        mutate(id, expectedOwnerUid, "Event restored") { event ->
-            event.copy(isArchived = false)
-        }
+    fun restoreEvent(event: Event, expectedOwnerUid: String?) {
+        setArchived(event, archived = false, expectedOwnerUid)
     }
 
-    fun deleteEvent(id: String, expectedOwnerUid: String?) {
+    fun deleteEvent(event: Event, expectedOwnerUid: String?) {
+        if (!isOwnedBy(event.ownerUid, expectedOwnerUid)) {
+            fail("You can only delete your own events")
+            return
+        }
+
         viewModelScope.launch {
             try {
-                val current = eventRepository.events.value
-                    .firstOrNull { it.id == id }
-                    ?: return@launch fail("Event not found")
-
-                if (!isOwnedBy(current.ownerUid, expectedOwnerUid)) {
-                    return@launch fail("You can only delete your own events")
-                }
-
-                eventRepository.deleteEvent(id).fold(
-                    onSuccess = { notify("Event deleted") },
-                    onFailure = { error -> fail(error.message ?: "Couldn't delete the event") }
+                eventRepository.deleteEvent(event.id).fold(
+                    onSuccess = {
+                        analyticsRepository.logEvent(
+                            name = "event_deleted",
+                            params = mapOf("category" to event.category)
+                        )
+                        notify("Event deleted")
+                    },
+                    onFailure = { error ->
+                        fail(error.message ?: "Couldn't delete the event")
+                    }
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -68,25 +70,29 @@ class EventManageViewModel(
         _uiState.update { ManageUiState() }
     }
 
-    private fun mutate(
-        id: String,
-        expectedOwnerUid: String?,
-        successNotice: String,
-        transform: (Event) -> Event
+    private fun setArchived(
+        event: Event,
+        archived: Boolean,
+        expectedOwnerUid: String?
     ) {
+        if (!isOwnedBy(event.ownerUid, expectedOwnerUid)) {
+            fail("You can only manage your own events")
+            return
+        }
+
         viewModelScope.launch {
             try {
-                val current = eventRepository.events.value
-                    .firstOrNull { it.id == id }
-                    ?: return@launch fail("Event not found")
-
-                if (!isOwnedBy(current.ownerUid, expectedOwnerUid)) {
-                    return@launch fail("You can only manage your own events")
-                }
-
-                eventRepository.updateEvent(transform(current)).fold(
-                    onSuccess = { notify(successNotice) },
-                    onFailure = { error -> fail(error.message ?: "Operation failed") }
+                eventRepository.setArchived(event.id, archived).fold(
+                    onSuccess = { updated ->
+                        analyticsRepository.logEvent(
+                            name = if (archived) "event_archived" else "event_restored",
+                            params = mapOf("category" to updated.category)
+                        )
+                        notify(if (archived) "Event archived" else "Event restored")
+                    },
+                    onFailure = { error ->
+                        fail(error.message ?: "Operation failed")
+                    }
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled

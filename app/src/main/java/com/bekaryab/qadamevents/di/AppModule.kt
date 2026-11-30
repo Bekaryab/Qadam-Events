@@ -1,10 +1,13 @@
 package com.bekaryab.qadamevents.di
 
 import androidx.lifecycle.SavedStateHandle
+import com.bekaryab.qadamevents.data.analytics.FirebaseAnalyticsRepository
 import com.bekaryab.qadamevents.data.location.DeviceLocationRepository
 import com.bekaryab.qadamevents.data.repository.ApiEventRepository
 import com.bekaryab.qadamevents.data.repository.AuthRepositoryImpl
-import com.bekaryab.qadamevents.data.repository.InMemoryEventRepository
+import com.bekaryab.qadamevents.data.repository.FcmTokenRepository
+import com.bekaryab.qadamevents.data.repository.FirestoreEventRepository
+import com.bekaryab.qadamevents.domain.repository.AnalyticsRepository
 import com.bekaryab.qadamevents.domain.repository.AuthRepository
 import com.bekaryab.qadamevents.domain.repository.EventRepository
 import com.bekaryab.qadamevents.domain.repository.LocationRepository
@@ -19,17 +22,18 @@ import com.bekaryab.qadamevents.ui.events.list.EventsViewModel
 import com.bekaryab.qadamevents.ui.events.manage.EventManageViewModel
 import com.bekaryab.qadamevents.ui.explore.ExploreViewModel
 import com.bekaryab.qadamevents.ui.reels.ReelsViewModel
-import com.google.firebase.auth.FirebaseAuth
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
 val appModule = module {
-    single { FirebaseAuth.getInstance() }
+
 
     singleOf(::AuthRepositoryImpl) bind AuthRepository::class
-    singleOf(::InMemoryEventRepository) bind EventRepository::class
+    singleOf(::FirestoreEventRepository) bind EventRepository::class
+    singleOf(::FirebaseAnalyticsRepository) bind AnalyticsRepository::class
+    singleOf(::FcmTokenRepository)
     singleOf(::ApiEventRepository) bind RemoteEventRepository::class
     singleOf(::DeviceLocationRepository) bind LocationRepository::class
 
@@ -40,8 +44,8 @@ val appModule = module {
     viewModel { LoginViewModel(get()) }
     viewModel { RegisterViewModel(get()) }
     viewModel { EventsViewModel(get(), get<SavedStateHandle>()) }
-    viewModel { CreateEventViewModel(get(), get()) }
+    viewModel { CreateEventViewModel(get(), get(), get()) }
     viewModel { ExploreViewModel(get(), get(), get()) }
-    viewModel { EventManageViewModel(get()) }
+    viewModel { EventManageViewModel(get(), get()) }
     viewModel { ReelsViewModel() }
 }

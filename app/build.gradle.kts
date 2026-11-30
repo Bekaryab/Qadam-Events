@@ -46,47 +46,70 @@ android {
 }
 
 dependencies {
-    implementation(
-        platform("com.google.firebase:firebase-bom:35.0.0")
-    )
-    implementation("com.google.android.gms:play-services-location:21.4.0")
 
-    // Firebase Authentication
-    implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
+    // Firebase BoM
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+
+    // Firebase services
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-analytics")
 
-// Firebase Task-тарды coroutine арқылы күту
+    // Firebase Task -> Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 
-// ViewModel және viewModelScope
+    // Google Play Services - Location
+    implementation("com.google.android.gms:play-services-location:21.4.0")
+
+    // Lifecycle and ViewModel
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0")
-    implementation("com.google.firebase:firebase-auth")
+
+    // Compose BOM
     implementation(platform(libs.androidx.compose.bom))
+
+    // Koin Dependency Injection
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
+
+    // AndroidX Activity
     implementation(libs.androidx.activity.compose)
+
+    // Jetpack Compose
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
+
+    // AndroidX Core
     implementation(libs.androidx.core.ktx)
+
+    // Lifecycle Runtime
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
-// AndroidX Media3 ExoPlayer for local Reels video playback
+
+    // AndroidX Media3 - Reels video playback
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
-// Retrofit + OkHttp for REST API integration
+
+    // Retrofit + OkHttp
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging.interceptor)
+
+    // Unit Tests
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    // Instrumentation Tests
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+
+    // Debug
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

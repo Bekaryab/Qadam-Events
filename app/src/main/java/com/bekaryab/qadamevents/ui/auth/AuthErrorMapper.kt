@@ -7,24 +7,36 @@ internal fun Throwable.toAuthErrorMessage(): String {
 
     return when (code) {
         "ERROR_INVALID_EMAIL" ->
-            "Email форматы дұрыс емес."
+            "Enter a valid email address"
+
+        "ERROR_MISSING_EMAIL" ->
+            "Enter your email"
 
         "ERROR_EMAIL_ALREADY_IN_USE" ->
-            "Бұл email бұрын тіркелген."
+            "An account already exists with this email"
 
         "ERROR_WEAK_PASSWORD" ->
-            "Құпиясөз тым әлсіз."
+            "Password must be at least 6 characters"
 
         "ERROR_USER_NOT_FOUND",
         "ERROR_WRONG_PASSWORD",
         "ERROR_INVALID_CREDENTIAL",
         "INVALID_LOGIN_CREDENTIALS" ->
-            "Email немесе құпиясөз қате."
+            "Incorrect email or password"
+
+        "ERROR_USER_DISABLED" ->
+            "This account has been disabled"
+
+        "ERROR_OPERATION_NOT_ALLOWED" ->
+            "Email/password sign-in is not enabled"
+
+        "ERROR_NETWORK_REQUEST_FAILED" ->
+            "Network error. Check your connection and try again"
 
         "ERROR_TOO_MANY_REQUESTS" ->
-            "Тым көп әрекет жасалды. Кейінірек қайталаңыз."
+            "Too many attempts. Try again later"
 
         else ->
-            "Қате орын алды. Интернетті тексеріп, қайта көріңіз."
+            "Something went wrong. Check your connection and try again"
     }
 }

@@ -307,6 +307,7 @@ private fun MenuButton(onClick: () -> Unit) {
 @Composable
 fun ProfileScreen(
     email: String,
+    currentUid: String?,
     onLogout: () -> Unit,
     section: ProfileSection,
     onSectionChange: (ProfileSection) -> Unit,
@@ -422,7 +423,9 @@ fun ProfileScreen(
                 }
 
                 ProfileSection.ARCHIVED -> {
-                    val archived = allEvents.filter { it.isArchived }
+                    val archived = allEvents.filter {
+                        it.isArchived && it.ownerUid == currentUid
+                    }
                     if (archived.isEmpty()) {
                         EventsEmptyState(
                             message = "No archived events",

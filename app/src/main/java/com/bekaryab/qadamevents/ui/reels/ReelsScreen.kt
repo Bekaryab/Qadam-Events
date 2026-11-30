@@ -356,6 +356,7 @@ private fun nextVideoFeed(current: ReelFeed): ReelFeed? {
  * Thin AndroidView wrapper around the screen-owned [player]. Creates nothing:
  * media swapping, progress, lifecycle, and release all live in [ReelsScreen].
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun ReelVideoPlayer(
     player: ExoPlayer,

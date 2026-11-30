@@ -3,6 +3,7 @@ package com.bekaryab.qadamevents.ui.events.create
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bekaryab.qadamevents.domain.model.Event
+import com.bekaryab.qadamevents.domain.repository.AnalyticsRepository
 import com.bekaryab.qadamevents.domain.repository.AuthRepository
 import com.bekaryab.qadamevents.domain.repository.EventRepository
 import java.text.SimpleDateFormat
@@ -46,7 +47,8 @@ val EventCategories = listOf(
 
 class CreateEventViewModel(
     private val eventRepository: EventRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val analyticsRepository: AnalyticsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CreateEventUiState())
@@ -176,7 +178,14 @@ class CreateEventViewModel(
                     eventRepository.addEvent(buildEvent(_uiState.value))
                 }
                 result.fold(
-                    onSuccess = {
+                    onSuccess = { saved ->
+                        analyticsRepository.logEvent(
+                            name = if (editing != null) "event_updated" else "event_created",
+                            params = mapOf(
+                                "category" to saved.category,
+                                "has_cover" to (saved.coverImageUri != null)
+                            )
+                        )
                         _uiState.update { it.copy(isSaving = false, saveSuccess = true) }
                     },
                     onFailure = { error ->

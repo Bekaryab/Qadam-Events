@@ -117,28 +117,32 @@ fun RegisterScreen(
                         value = email,
                         onValueChange = { email = it },
                         label = "Email",
-                        keyboardType = KeyboardType.Email
+                        keyboardType = KeyboardType.Email,
+                        enabled = !state.isLoading
                     )
 
                     AuthTextField(
                         value = phone,
                         onValueChange = { phone = it },
                         label = "Phone Number",
-                        keyboardType = KeyboardType.Phone
+                        keyboardType = KeyboardType.Phone,
+                        enabled = !state.isLoading
                     )
 
                     AuthTextField(
                         value = password,
                         onValueChange = { password = it },
                         label = "Password",
-                        password = true
+                        password = true,
+                        enabled = !state.isLoading
                     )
 
                     AuthTextField(
                         value = confirmPassword,
                         onValueChange = { confirmPassword = it },
                         label = "Confirm Password",
-                        password = true
+                        password = true,
+                        enabled = !state.isLoading
                     )
 
                     if (state.errorMessage != null) {

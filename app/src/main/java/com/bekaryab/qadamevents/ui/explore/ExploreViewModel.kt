@@ -96,7 +96,7 @@ class ExploreViewModel(
      */
     val popular: StateFlow<List<Event>> = combine(
         combine(
-            eventRepository.events,
+            eventRepository.eventStream,
             _query,
             _feed,
             _upcomingOnly,
@@ -386,5 +386,18 @@ class ExploreViewModel(
         _bookmarkedIds.update { ids ->
             if (id in ids) ids - id else ids + id
         }
+    }
+
+    /** Clears all per-user state so a different account starts fresh. */
+    fun resetUserState() {
+        _query.value = ""
+        _feed.value = ExploreFeed.FOR_YOU
+        _upcomingOnly.value = false
+        _category.value = null
+        _bookmarkedIds.value = emptyList()
+        _locationUiState.value = ExploreLocationUiState.Idle
+        allCommunityPosts = emptyList()
+        communityPostsRequested = false
+        _communityPosts.value = CommunityPostsUiState.Loading
     }
 }

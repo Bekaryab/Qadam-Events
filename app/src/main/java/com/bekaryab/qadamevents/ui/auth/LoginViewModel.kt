@@ -1,7 +1,5 @@
-
 package com.bekaryab.qadamevents.ui.auth
 
-import android.util.Patterns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bekaryab.qadamevents.domain.repository.AuthRepository
@@ -19,22 +17,11 @@ class LoginViewModel(
     fun login(email: String, password: String) {
         val normalizedEmail = email.trim()
 
-        when {
-            !Patterns.EMAIL_ADDRESS
-                .matcher(normalizedEmail).matches() -> {
-                showError("Email.")
-                return
-            }
-
-            !normalizedEmail.endsWith("@kbtu.kz", ignoreCase = true) -> {
-                showError("Тек @kbtu.kz email")
-                return
-            }
-
-            password.isBlank() -> {
-                showError(".")
-                return
-            }
+        val validationError = AuthValidator.emailError(normalizedEmail)
+            ?: AuthValidator.passwordError(password)
+        if (validationError != null) {
+            showError(validationError)
+            return
         }
 
         viewModelScope.launch {
@@ -49,11 +36,12 @@ class LoginViewModel(
                 onSuccess = { user ->
                     AuthUiState(
                         user = user,
-                        successMessage = "success"
+                        successMessage = "Signed in successfully"
                     )
                 },
                 onFailure = { error ->
-                    AuthUiState(
+                    _uiState.value.copy(
+                        isLoading = false,
                         errorMessage = error.toAuthErrorMessage()
                     )
                 }
@@ -67,8 +55,6 @@ class LoginViewModel(
     }
 
     private fun showError(message: String) {
-        _uiState.value = AuthUiState(
-            errorMessage = message
-        )
+        _uiState.value = AuthUiState(errorMessage = message)
     }
 }
