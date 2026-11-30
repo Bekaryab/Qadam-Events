@@ -1,11 +1,14 @@
 package com.bekaryab.qadamevents.ui.reels
 
+
+
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import android.content.Intent
+import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +22,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,9 +48,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +73,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -75,6 +88,8 @@ import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val TAG = "ReelsPlayer"
+
 private val MediaTop = Color(0xFF26235C)
 private val MediaBottom = Color(0xFF0E2E33)
 private val Accent = Color(0xFF7357FF)
@@ -82,16 +97,8 @@ private val SheetBackground = Color(0xFFF4F7F7)
 private val SheetNavy = Color(0xFF2E3768)
 private val SheetMuted = Color(0xFF5B6B7C)
 
-/**
- * Immersive vertical Reels mockup. Renders inside the home content area above
- * the unchanged [com.bekaryab.qadamevents.ui.navigation.QadamBottomBar].
- * Media is a local gradient placeholder (see [ReelMedia]) until real assets land.
- *
- * @param bottomOverlay lifts the bottom content, toolbar tail, and snackbar
- * above an overlaid translucent bar. Defaults to 0 (current stacked layout).
- * Media, scrims, and top controls always stay full-bleed.
- */
 @OptIn(ExperimentalMaterial3Api::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun ReelsScreen(
     viewModel: ReelsViewModel,
@@ -99,55 +106,88 @@ fun ReelsScreen(
     bottomOverlay: Dp = 0.dp
 ) {
     val state by viewModel.uiState.collectAsState()
-    val demo = viewModel.demoFor(state.feed)
+    val demo = remember(state.feed) { viewModel.demoFor(state.feed) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    var isBuffering by remember { mutableStateOf(demo.videoRes != null) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+
     fun placeholder(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
     }
 
-    // Single player for the whole screen: created once per composition
-    // lifetime (never per recomposition), loops the active item until it
-    // ends, then the listener below advances to the next video feed.
     val player = remember(context) {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_OFF
-            playWhenReady = true
-        }
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 1_500,
+                /* maxBufferMs = */ 5_000,
+                /* bufferForPlaybackMs = */ 250,
+                /* bufferForPlaybackAfterRebufferMs = */ 500
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                val decoders = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                    mimeType,
+                    requiresSecureDecoder,
+                    requiresTunnelingDecoder
+                )
+                // Skip buggy emulator goldfish codecs; real devices are unaffected
+                val filtered = decoders.filterNot {
+                    it.name.contains("goldfish", ignoreCase = true)
+                }
+                filtered.ifEmpty { decoders }
+            }
+
+        ExoPlayer.Builder(context, renderersFactory)
+            .setLoadControl(loadControl)
+            .build()
+            .apply {
+                repeatMode = Player.REPEAT_MODE_OFF
+                playWhenReady = true
+            }
     }
-    var progress by remember { mutableFloatStateOf(0f) }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
 
-    // Media swap keyed on the active demo: resets progress, tags the item
-    // with its feed so the end listener can verify it, pauses when the feed
-    // has no video instead of leaking the previous audio.
-    LaunchedEffect(demo) {
-        progress = 0f
+    LaunchedEffect(state.feed, demo.videoRes, reloadKey) {
+        playbackError = null
         val videoRes = demo.videoRes
         if (videoRes == null) {
+            isBuffering = false
             player.pause()
+            player.clearMediaItems()
         } else {
-            val uri = android.net.Uri.parse(
-                "android.resource://${context.packageName}/$videoRes"
-            )
-            player.setMediaItem(
-                MediaItem.Builder().setUri(uri).setMediaId(state.feed.name).build()
-            )
+            isBuffering = true
+            val uri = Uri.parse("android.resource://${context.packageName}/$videoRes")
+            val mediaItem = MediaItem.Builder()
+                .setUri(uri)
+                .setMediaId(state.feed.name)
+                .build()
+            player.setMediaItem(mediaItem)
             player.prepare()
-            player.play()
+            player.playWhenReady = !viewModel.uiState.value.eventSheetOpen
         }
     }
 
-    // Release + app background/foreground handling (moved up unchanged from
-    // the old per-video player holder).
     DisposableEffect(lifecycleOwner, player) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> player.playWhenReady = false
-                Lifecycle.Event.ON_RESUME -> player.playWhenReady = true
+                Lifecycle.Event.ON_RESUME -> {
+                    val ui = viewModel.uiState.value
+                    val hasVideo = viewModel.demoFor(ui.feed).videoRes != null
+                    if (hasVideo && !ui.eventSheetOpen) {
+                        player.playWhenReady = true
+                    }
+                }
                 else -> Unit
             }
         }
@@ -158,40 +198,37 @@ fun ReelsScreen(
         }
     }
 
-    // End-of-video advance, registered once. Reads the CURRENT feed from the
-    // ViewModel at callback time (no stale closure) and only advances when
-    // the ended item is still the active one, so one end event advances once.
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState != Player.STATE_ENDED) return
-                val current = viewModel.uiState.value.feed
-                val endedFeed = ReelFeed.values().find {
-                    it.name == player.currentMediaItem?.mediaId
-                } ?: return
-                if (endedFeed != current) return
-                nextVideoFeed(current)?.let { viewModel.selectFeed(it) }
+                when (playbackState) {
+                    Player.STATE_BUFFERING -> isBuffering = true
+                    Player.STATE_READY -> isBuffering = false
+                    Player.STATE_ENDED -> {
+                        isBuffering = false
+                        val current = viewModel.uiState.value.feed
+                        val endedFeed = ReelFeed.values().find {
+                            it.name == player.currentMediaItem?.mediaId
+                        } ?: return
+                        if (endedFeed != current) return
+                        nextVideoFeed(current)?.let { viewModel.selectFeed(it) }
+                    }
+                    Player.STATE_IDLE -> Unit
+                }
+            }
+
+            override fun onRenderedFirstFrame() {
+                isBuffering = false
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Log.e(TAG, "Playback error (${error.errorCodeName})", error)
+                isBuffering = false
+                playbackError = "Unable to play video (${error.errorCodeName})"
             }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
-    }
-
-    // Progress polling tied to the player clock (not an animation): runs
-    // only while STARTED, and equal writes skip recomposition, so a paused
-    // video costs nothing.
-    LaunchedEffect(player, lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                val duration = player.duration
-                progress = if (duration > 0) {
-                    (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                delay(200)
-            }
-        }
     }
 
     Box(
@@ -199,7 +236,13 @@ fun ReelsScreen(
             .fillMaxSize()
             .background(MediaBottom)
     ) {
-        ReelMedia(player = player, videoRes = demo.videoRes)
+        ReelMedia(
+            player = player,
+            videoRes = demo.videoRes,
+            isBuffering = isBuffering,
+            playbackError = playbackError,
+            onRetry = { reloadKey++ }
+        )
 
         // Readability scrims: subtle top shade, stronger bottom gradient.
         Box(
@@ -238,17 +281,14 @@ fun ReelsScreen(
             onSaveToggle = viewModel::toggleSave,
             onMoreOpen = { viewModel.setMoreOpen(true) },
             bottomOverlay = bottomOverlay,
-            // Bottom-anchored (was vertically centered): the whole toolbar
-            // now hugs the lower half on every screen height. BottomContent
-            // keeps 76dp end clearance, so extending alongside the event
-            // card/progress zone cannot collide with them.
             modifier = Modifier.align(Alignment.BottomEnd)
         )
 
         BottomContent(
             state = state,
             demo = demo,
-            progress = progress,
+            player = player,
+            hasVideo = demo.videoRes != null,
             onFollowToggle = viewModel::toggleFollow,
             onEventOpen = {
                 viewModel.setEventSheetOpen(true)
@@ -296,16 +336,13 @@ fun ReelsScreen(
     }
 }
 
-/**
- * Reel media layer. The gradient underneath acts as a poster while the video
- * loads (and as the full fallback when a feed has no video asset). When a
- * video resource exists, [ReelVideoPlayer] covers it with fill-and-crop
- * playback; overlays above are untouched.
- */
 @Composable
 private fun ReelMedia(
     player: ExoPlayer,
     videoRes: Int?,
+    isBuffering: Boolean,
+    playbackError: String?,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -332,19 +369,53 @@ private fun ReelMedia(
             tint = Color.White.copy(alpha = 0.18f),
             modifier = Modifier.size(96.dp)
         )
+
         if (videoRes != null) {
             ReelVideoPlayer(
                 player = player,
                 modifier = Modifier.fillMaxSize()
             )
         }
+
+        if (videoRes != null && isBuffering && playbackError == null) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(34.dp)
+            )
+        }
+
+        if (playbackError != null) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            ) {
+                Text(
+                    text = playbackError,
+                    fontFamily = AlumniSansSc,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                ) {
+                    Text(
+                        text = "Retry",
+                        fontFamily = AlumniSansSc,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        color = Color.White
+                    )
+                }
+            }
+        }
     }
 }
 
-/**
- * Feeds that have a local video asset, in playback order. Auto-advance loops
- * within this list; feeds without video are never advanced to.
- */
 private val videoFeeds = listOf(ReelFeed.FOR_YOU, ReelFeed.EVENTS)
 
 private fun nextVideoFeed(current: ReelFeed): ReelFeed? {
@@ -352,11 +423,7 @@ private fun nextVideoFeed(current: ReelFeed): ReelFeed? {
     return videoFeeds[(videoFeeds.indexOf(current) + 1) % videoFeeds.size]
 }
 
-/**
- * Thin AndroidView wrapper around the screen-owned [player]. Creates nothing:
- * media swapping, progress, lifecycle, and release all live in [ReelsScreen].
- */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun ReelVideoPlayer(
     player: ExoPlayer,
@@ -368,9 +435,15 @@ private fun ReelVideoPlayer(
                 this.player = player
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setKeepContentOnPlayerReset(true)
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
         },
-        update = { it.player = player },
+        update = { playerView ->
+            if (playerView.player !== player) {
+                playerView.player = player
+            }
+        },
         modifier = modifier
     )
 }
@@ -381,10 +454,6 @@ private fun TopControls(
     onFeedSelected: (ReelFeed) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Single shared band: the old separate 32dp search row is gone, so the
-    // selector sits ~32dp higher, directly below the status inset. Search
-    // keeps its top-right position and remains a no-op, exactly as before.
-    // No dot, underline, or marker anywhere: selection is text color only.
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -458,8 +527,6 @@ private fun ReelToolbar(
 ) {
     val likeCount = demo.baseLikes + if (state.liked) 1 else 0
     Column(
-        // 16dp above the region bottom: More lands just above the progress
-        // indicator on typical phones. No top gap: Like leads the column.
         modifier = modifier.padding(end = 8.dp, bottom = 16.dp + bottomOverlay),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -540,7 +607,8 @@ private fun ToolbarAction(
 private fun BottomContent(
     state: ReelsUiState,
     demo: ReelDemo,
-    progress: Float,
+    player: ExoPlayer,
+    hasVideo: Boolean,
     onFollowToggle: () -> Unit,
     onEventOpen: () -> Unit,
     bottomOverlay: Dp = 0.dp,
@@ -552,7 +620,6 @@ private fun BottomContent(
             .padding(start = 16.dp, end = 76.dp, bottom = 10.dp + bottomOverlay)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Small unobtrusive placeholder glyph; no filled container.
             Icon(
                 painter = painterResource(id = R.drawable.tab_profile_person),
                 contentDescription = null,
@@ -619,7 +686,11 @@ private fun BottomContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        ReelProgress(progress = progress)
+        ReelProgress(
+            player = player,
+            active = hasVideo,
+            feedKey = state.feed
+        )
     }
 }
 
@@ -628,7 +699,6 @@ private fun FollowText(
     followed: Boolean,
     onClick: () -> Unit
 ) {
-    // Text-only action: no pill, background, border, or shadow.
     Text(
         text = if (followed) "Following" else "Follow",
         fontFamily = AlumniSansSc,
@@ -649,8 +719,6 @@ private fun LinkedEventCard(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Flat info row directly over the media: no card fill, border, shadow,
-    // thumbnail tile, or arrow background. onOpen passthrough preserved.
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -738,8 +806,6 @@ private fun EventDetailsSheet(
     event: Event,
     modifier: Modifier = Modifier
 ) {
-    // Real fields from the active reel's linked event only. Scrollable so
-    // everything stays reachable at full expansion.
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -871,9 +937,32 @@ private fun SheetMetaLine(
 
 @Composable
 private fun ReelProgress(
-    progress: Float,
+    player: ExoPlayer,
+    active: Boolean,
+    feedKey: ReelFeed,
     modifier: Modifier = Modifier
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var progress by remember(feedKey) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(player, lifecycleOwner, active, feedKey) {
+        if (!active) {
+            progress = 0f
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val duration = player.duration
+                progress = if (duration > 0L) {
+                    (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                delay(200)
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -946,7 +1035,6 @@ private fun MoreMenu(
     onPlaceholder: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Anchored near the toolbar; actions are explicit placeholders.
     Box(modifier = modifier.padding(end = 56.dp)) {
         DropdownMenu(
             expanded = true,
