@@ -4,11 +4,13 @@ import android.util.Log
 import com.bekaryab.qadamevents.data.mapper.toDomain
 import com.bekaryab.qadamevents.data.mapper.toDto
 import com.bekaryab.qadamevents.data.model.EventDto
+import com.bekaryab.qadamevents.data.util.safeCall
 import com.bekaryab.qadamevents.domain.model.Event
 import com.bekaryab.qadamevents.domain.repository.EventRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -59,52 +61,51 @@ class FirestoreEventRepository(
     override val eventStream: Flow<List<Event>>
         get() = events
 
-    override suspend fun addEvent(event: Event): Result<Event> = safeCall {
-        val uid = requireUid()
-        if (event.ownerUid != null && event.ownerUid != uid) {
-            throw SecurityException("You can only create events for your own account")
+    override suspend fun addEvent(event: Event): Result<Event> =
+        safeCall(onError = { it.toUserFacingFailure() }) {
+            val uid = requireUid()
+            if (event.ownerUid != null && event.ownerUid != uid) {
+                throw SecurityException("You can only create events for your own account")
+            }
+
+            val document = eventsCollection(uid).document(event.id)
+            val owned = event.copy(ownerUid = uid)
+            document.set(owned.toDto()).await()
+            owned
         }
 
-        val document = eventsCollection(uid).document(event.id)
-        if (document.get().await().exists()) {
-            throw IllegalStateException("Event already saved")
+    override suspend fun updateEvent(event: Event): Result<Event> =
+        safeCall(onError = { it.toUserFacingFailure() }) {
+            val uid = requireUid()
+            val document = eventsCollection(uid).document(event.id)
+            val snapshot = document.get().await()
+
+            if (!snapshot.exists()) {
+                throw NoSuchElementException("Event not found")
+            }
+            requireOwner(snapshot, uid)
+
+            val owned = event.copy(ownerUid = uid)
+            document.set(owned.toDto()).await()
+            owned
         }
 
-        val owned = event.copy(ownerUid = uid)
-        document.set(owned.toDto()).await()
-        owned
-    }
+    override suspend fun deleteEvent(id: String): Result<Unit> =
+        safeCall(onError = { it.toUserFacingFailure() }) {
+            val uid = requireUid()
+            val document = eventsCollection(uid).document(id)
+            val snapshot = document.get().await()
 
-    override suspend fun updateEvent(event: Event): Result<Event> = safeCall {
-        val uid = requireUid()
-        val document = eventsCollection(uid).document(event.id)
-        val snapshot = document.get().await()
+            if (!snapshot.exists()) {
+                throw NoSuchElementException("Event not found")
+            }
+            requireOwner(snapshot, uid)
 
-        if (!snapshot.exists()) {
-            throw NoSuchElementException("Event not found")
+            document.delete().await()
         }
-        requireOwner(snapshot, uid)
-
-        val owned = event.copy(ownerUid = uid)
-        document.set(owned.toDto()).await()
-        owned
-    }
-
-    override suspend fun deleteEvent(id: String): Result<Unit> = safeCall {
-        val uid = requireUid()
-        val document = eventsCollection(uid).document(id)
-        val snapshot = document.get().await()
-
-        if (!snapshot.exists()) {
-            throw NoSuchElementException("Event not found")
-        }
-        requireOwner(snapshot, uid)
-
-        document.delete().await()
-    }
 
     override suspend fun setArchived(id: String, archived: Boolean): Result<Event> =
-        safeCall {
+        safeCall(onError = { it.toUserFacingFailure() }) {
             val uid = requireUid()
             val document = eventsCollection(uid).document(id)
             val snapshot = document.get().await()
@@ -115,45 +116,50 @@ class FirestoreEventRepository(
             requireOwner(snapshot, uid)
 
             val dto = snapshot.toEventDto() ?: throw NoSuchElementException("Event not found")
-            document.update("isArchived", archived).await()
+            document.update(FIELD_IS_ARCHIVED, archived).await()
             dto.copy(isArchived = archived).toDomain()
         }
 
-    override var shouldFail: Boolean = false
+    override suspend fun getEvents(): Result<List<Event>> =
+        safeCall(onError = { it.toUserFacingFailure() }) {
+            val uid = requireUid()
+            activeEventsFromStream(uid) ?: fetchEvents(uid, activeOnly = true)
+        }
 
-    override suspend fun getEvents(): Result<List<Event>> = safeCall {
-        ensureReadable()
-        fetchEvents(requireUid(), activeOnly = true)
-    }
+    override suspend fun searchEvents(query: String): Result<List<Event>> =
+        safeCall(onError = { it.toUserFacingFailure() }) {
+            val uid = requireUid()
+            val activeEvents = activeEventsFromStream(uid) ?: fetchEvents(uid, activeOnly = true)
 
-    override suspend fun searchEvents(query: String): Result<List<Event>> = safeCall {
-        ensureReadable()
-        val events = fetchEvents(requireUid(), activeOnly = true)
-        if (query.isBlank()) {
-            events
-        } else {
-            events.filter {
-                it.title.contains(query, ignoreCase = true) ||
-                    it.location.contains(query, ignoreCase = true) ||
-                    it.description.contains(query, ignoreCase = true) ||
-                    it.category.contains(query, ignoreCase = true)
+            if (query.isBlank()) {
+                activeEvents
+            } else {
+                val trimmed = query.trim()
+                activeEvents.filter {
+                    it.title.contains(trimmed, ignoreCase = true) ||
+                        it.location.contains(trimmed, ignoreCase = true) ||
+                        it.description.contains(trimmed, ignoreCase = true) ||
+                        it.category.contains(trimmed, ignoreCase = true)
+                }
             }
         }
-    }
 
-    override suspend fun getEventDetails(id: String): Result<Event> = safeCall {
-        ensureReadable()
-        val uid = requireUid()
-        val snapshot = eventsCollection(uid).document(id).get().await()
+    override suspend fun getEventDetails(id: String): Result<Event> =
+        safeCall(onError = { it.toUserFacingFailure() }) {
+            val uid = requireUid()
+            events.value.firstOrNull { it.id == id && it.ownerUid == uid }
+                ?.let { return@safeCall it }
 
-        if (!snapshot.exists()) {
-            throw NoSuchElementException("Event not found")
+            val snapshot = eventsCollection(uid).document(id).get().await()
+
+            if (!snapshot.exists()) {
+                throw NoSuchElementException("Event not found")
+            }
+            requireOwner(snapshot, uid)
+
+            snapshot.toEventDto()?.toDomain()
+                ?: throw NoSuchElementException("Event not found")
         }
-        requireOwner(snapshot, uid)
-
-        snapshot.toEventDto()?.toDomain()
-            ?: throw NoSuchElementException("Event not found")
-    }
 
     private fun authUidFlow(): Flow<String?> = callbackFlow {
         trySend(firebaseAuth.currentUser?.uid)
@@ -186,14 +192,24 @@ class FirestoreEventRepository(
             emit(emptyList())
         }
 
-    private suspend fun fetchEvents(uid: String, activeOnly: Boolean): List<Event> =
-        eventsCollection(uid)
+    private fun activeEventsFromStream(uid: String): List<Event>? =
+        events.value
+            .filter { !it.isArchived && it.ownerUid == uid }
+            .takeIf { it.isNotEmpty() }
+
+    private suspend fun fetchEvents(uid: String, activeOnly: Boolean): List<Event> {
+        val query = if (activeOnly) {
+            eventsCollection(uid).whereEqualTo(FIELD_IS_ARCHIVED, false)
+        } else {
+            eventsCollection(uid)
+        }
+        return query
             .get()
             .await()
             .documents
             .mapNotNull { it.toEventDto()?.toDomain() }
-            .filter { !activeOnly || !it.isArchived }
             .sortedBy { it.startMillis ?: Long.MAX_VALUE }
+    }
 
     private fun eventsCollection(uid: String) =
         firestore.collection(USERS).document(uid).collection(EVENTS)
@@ -213,18 +229,31 @@ class FirestoreEventRepository(
         }
     }
 
-    private fun ensureReadable() {
-        if (shouldFail) {
-            throw IOException("Simulated network failure")
-        }
-    }
+    private fun Exception.toUserFacingFailure(): Exception = when (this) {
+        is FirebaseFirestoreException -> when (code) {
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                IOException(OFFLINE_MESSAGE, this)
 
-    private suspend fun <T> safeCall(block: suspend () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        Result.failure(error)
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                IOException(TIMEOUT_MESSAGE, this)
+
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                SecurityException(PERMISSION_MESSAGE, this)
+
+            FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                SecurityException(SIGN_IN_MESSAGE, this)
+
+            FirebaseFirestoreException.Code.NOT_FOUND ->
+                NoSuchElementException(NOT_FOUND_MESSAGE).apply {
+                    initCause(this@toUserFacingFailure)
+                }
+
+            else -> this
+        }
+
+        is IOException -> IOException(NETWORK_MESSAGE, this)
+
+        else -> this
     }
 
     private companion object {
@@ -232,5 +261,17 @@ class FirestoreEventRepository(
         const val USERS = "users"
         const val EVENTS = "events"
         const val FIELD_OWNER_UID = "ownerUid"
+        const val FIELD_IS_ARCHIVED = "isArchived"
+
+        const val OFFLINE_MESSAGE =
+            "You're offline. Check your connection and try again."
+        const val NETWORK_MESSAGE =
+            "Network error. Check your connection and try again."
+        const val TIMEOUT_MESSAGE =
+            "The request timed out. Check your connection and try again."
+        const val PERMISSION_MESSAGE =
+            "You don't have permission to manage this event."
+        const val SIGN_IN_MESSAGE = "Sign in to manage events."
+        const val NOT_FOUND_MESSAGE = "Event not found"
     }
 }

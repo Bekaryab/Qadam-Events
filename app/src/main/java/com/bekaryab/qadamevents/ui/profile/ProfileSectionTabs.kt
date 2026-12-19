@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,13 +41,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
+import com.bekaryab.qadamevents.ui.theme.QadamAccentPurple
+import com.bekaryab.qadamevents.ui.theme.QadamDivider
+import com.bekaryab.qadamevents.ui.theme.QadamMutedText
+import com.bekaryab.qadamevents.ui.theme.QadamNavy
 
 /** Secondary navigation inside the Profile screen (not the bottom bar). */
 enum class ProfileSection(
@@ -61,10 +71,10 @@ enum class ProfileSection(
     SETTINGS("SETTINGS", R.drawable.ic_settings)
 }
 
-private val TabActive = Color(0xFF2E3768)
-private val TabMuted = Color(0xFF7B8AA0)
-private val IndicatorAccent = Color(0xFF6840E8)
-private val BaselineDivider = Color(0xFFB9C8D4)
+private val TabActive = QadamNavy
+private val TabMuted = QadamMutedText
+private val IndicatorAccent = QadamAccentPurple
+private val BaselineDivider = QadamDivider
 
 @Composable
 fun ProfileSectionTabs(
@@ -152,7 +162,11 @@ private fun RowScope.SectionTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(54.dp)
+            .heightIn(min = 56.dp)
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -195,13 +209,13 @@ private fun RowScope.SectionTab(
                 text = section.label,
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                letterSpacing = 0.5.sp,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.4.sp,
                 color = contentColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp)
             )
         }

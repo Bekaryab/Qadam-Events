@@ -1,10 +1,10 @@
 package com.bekaryab.qadamevents.data.repository
 
+import com.bekaryab.qadamevents.data.util.safeCall
 import com.bekaryab.qadamevents.domain.model.AuthUser
 import com.bekaryab.qadamevents.domain.repository.AuthRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +37,7 @@ class AuthRepositoryImpl(
             .await()
 
         val user = result.user
-            ?: error("Пайдаланушы құрылмады")
+            ?: error("User account was not created")
 
         user.toAuthUser()
     }
@@ -54,7 +54,7 @@ class AuthRepositoryImpl(
             .await()
 
         val user = result.user
-            ?: error("Пайдаланушы табылмады")
+            ?: error("User account not found")
 
         user.toAuthUser()
     }
@@ -65,18 +65,6 @@ class AuthRepositoryImpl(
 
     override fun getCurrentUser(): AuthUser? {
         return firebaseAuth.currentUser?.toAuthUser()
-    }
-
-    private suspend fun <T> safeCall(
-        block: suspend () -> T
-    ): Result<T> {
-        return try {
-            Result.success(block())
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            Result.failure(exception)
-        }
     }
 
     private fun FirebaseUser.toAuthUser(): AuthUser {

@@ -10,11 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.bekaryab.qadamevents.ui.events.list.EventsRoute
-import com.bekaryab.qadamevents.ui.events.list.EventsViewModel
 import com.bekaryab.qadamevents.ui.navigation.AppNavGraph
 import com.bekaryab.qadamevents.ui.theme.QadamEventsTheme
-import com.bekaryab.qadamevents.domain.repository.EventRepository
-import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
 
@@ -26,13 +23,6 @@ class MainActivity : ComponentActivity() {
         // release build always takes the production path below.
         val debugEvents = BuildConfig.DEBUG &&
             intent.getBooleanExtra(EXTRA_DEBUG_EVENTS, false)
-        if (BuildConfig.DEBUG &&
-            intent.getBooleanExtra(EXTRA_DEBUG_SHOULD_FAIL, false)
-        ) {
-            // Debug-only failure switch is applied through the Koin singleton.
-            val eventRepository by inject<EventRepository>()
-            eventRepository.shouldFail = true
-        }
 
         setContent {
             QadamEventsTheme {
@@ -78,6 +68,5 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val TAG = "MainActivity"
         const val EXTRA_DEBUG_EVENTS = "debug_events"
-        const val EXTRA_DEBUG_SHOULD_FAIL = "debug_should_fail"
     }
 }

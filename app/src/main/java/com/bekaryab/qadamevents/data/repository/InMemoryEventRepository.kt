@@ -1,10 +1,10 @@
 package com.bekaryab.qadamevents.data.repository
 
 import com.bekaryab.qadamevents.data.local.SampleExploreEvents
+import com.bekaryab.qadamevents.data.util.safeCall
 import com.bekaryab.qadamevents.domain.model.Event
 import com.bekaryab.qadamevents.domain.repository.EventRepository
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +57,7 @@ class InMemoryEventRepository : EventRepository {
         return Result.success(updated)
     }
 
-    override var shouldFail: Boolean = false
+    var shouldFail: Boolean = false
 
     override suspend fun getEvents(): Result<List<Event>> = simulated {
         storedPlusDemo()
@@ -101,12 +101,6 @@ class InMemoryEventRepository : EventRepository {
         if (shouldFail) {
             return Result.failure(IOException("Simulated network failure"))
         }
-        return try {
-            Result.success(block())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            Result.failure(failure)
-        }
+        return safeCall { block() }
     }
 }

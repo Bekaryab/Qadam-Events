@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -231,13 +232,13 @@ class CreateEventViewModel(
         val dateMillis = requireNotNull(state.dateMillis)
         val start = requireNotNull(state.startMinutes)
         val end = requireNotNull(state.endMinutes)
-        val dateText = dateFormat.format(Date(dateMillis))
+        val dateText = formatDate(dateMillis)
         return Event(
             id = UUID.randomUUID().toString(),
             title = state.title.trim(),
             location = state.location.trim(),
             time = "$dateText · ${formatMinutes(start)}–${formatMinutes(end)}",
-            dateBadge = badgeFormat.format(Date(dateMillis)).uppercase(Locale.US),
+            dateBadge = formatBadge(dateMillis),
             isUpcoming = dateMillis >= startOfTodayMillis(),
             description = state.description.trim(),
             category = state.category,
@@ -249,21 +250,31 @@ class CreateEventViewModel(
     }
 
     companion object {
-        private val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.US)
-        private val badgeFormat = SimpleDateFormat("dd MMM", Locale.US)
+        private val dateFormat = ThreadLocal.withInitial {
+            SimpleDateFormat("dd MMM yyyy", Locale.US)
+        }
+        private val badgeFormat = ThreadLocal.withInitial {
+            SimpleDateFormat("dd MMM", Locale.US)
+        }
 
         fun formatMinutes(minutes: Int): String =
-            "%02d:%02d".format(minutes / 60, minutes % 60)
+            "%02d:%02d".format(Locale.US, minutes / 60, minutes % 60)
 
-        fun formatDate(millis: Long): String = dateFormat.format(Date(millis))
+        fun formatDate(millis: Long): String =
+            requireNotNull(dateFormat.get()).format(Date(millis))
+
+        fun formatBadge(millis: Long): String =
+            requireNotNull(badgeFormat.get()).format(Date(millis)).uppercase(Locale.US)
 
         /**
-         * DatePicker returns UTC midnight; normalize to local start-of-day so
-         * display strings, upcoming checks, and start/end instants are correct
-         * in every timezone.
+         * Material 3 DatePicker returns UTC midnight; read year/month/day in UTC
+         * before constructing the local start-of-day instant so negative-offset
+         * timezones never shift to the previous day.
          */
         fun toLocalStartOfDay(utcMidnight: Long): Long {
-            val picked = Calendar.getInstance().apply { timeInMillis = utcMidnight }
+            val picked = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                timeInMillis = utcMidnight
+            }
             return Calendar.getInstance().apply {
                 set(Calendar.YEAR, picked.get(Calendar.YEAR))
                 set(Calendar.MONTH, picked.get(Calendar.MONTH))

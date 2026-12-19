@@ -5,17 +5,20 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.MainActivity
+import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.data.repository.FcmTokenRepository
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -33,7 +36,9 @@ class QadamMessagingService : FirebaseMessagingService(), KoinComponent {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         serviceScope.launch {
-            tokenRepository.saveToken(token)
+            tokenRepository.saveToken(token).onFailure { error ->
+                Log.w(TAG, "Skipped FCM token sync on token refresh", error)
+            }
         }
     }
 
@@ -78,13 +83,20 @@ class QadamMessagingService : FirebaseMessagingService(), KoinComponent {
             .build()
 
         NotificationManagerCompat.from(this).notify(
-            System.currentTimeMillis().toInt(),
+            notificationIdCounter.incrementAndGet(),
             notification
         )
     }
 
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
     private companion object {
+        const val TAG = "QadamMessagingService"
         const val TITLE_KEY = "title"
         const val BODY_KEY = "body"
+        val notificationIdCounter = AtomicInteger(1000)
     }
 }

@@ -6,7 +6,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +39,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -45,7 +49,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,12 +56,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +77,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -83,9 +90,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.domain.model.Event
-import com.bekaryab.qadamevents.ui.events.components.rememberContentImageBitmap
+import com.bekaryab.qadamevents.ui.events.components.EventCoverImage
 import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val TAG = "ReelsPlayer"
@@ -102,208 +108,121 @@ private val SheetMuted = Color(0xFF5B6B7C)
 @Composable
 fun ReelsScreen(
     viewModel: ReelsViewModel,
+    onOpenEvent: (Event) -> Unit = {},
     modifier: Modifier = Modifier,
     bottomOverlay: Dp = 0.dp
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val feeds = ReelFeed.entries
     val demo = remember(state.feed) { viewModel.demoFor(state.feed) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val pagerState = rememberPagerState(
+        initialPage = remember { feeds.indexOf(state.feed).coerceAtLeast(0) },
+        pageCount = { feeds.size }
+    )
+    var navigatedOut by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var isBuffering by remember { mutableStateOf(demo.videoRes != null) }
-    var playbackError by remember { mutableStateOf<String?>(null) }
-    var reloadKey by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                navigatedOut = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Keep ViewModel feed synchronized when user swipes vertically between reels.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
+            .collect { (settled, scrolling) ->
+                if (!scrolling) {
+                    val targetFeed = feeds.getOrNull(settled) ?: return@collect
+                    if (targetFeed != viewModel.uiState.value.feed) {
+                        viewModel.selectFeed(targetFeed)
+                    }
+                }
+            }
+    }
+
+    // Smoothly scroll the VerticalPager when top feed tabs or auto-advance change the feed.
+    LaunchedEffect(state.feed) {
+        val targetIndex = feeds.indexOf(state.feed)
+        if (targetIndex >= 0 && pagerState.currentPage != targetIndex) {
+            pagerState.animateScrollToPage(targetIndex)
+        }
+    }
 
     fun placeholder(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
     }
 
-    val player = remember(context) {
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                /* minBufferMs = */ 1_500,
-                /* maxBufferMs = */ 5_000,
-                /* bufferForPlaybackMs = */ 250,
-                /* bufferForPlaybackAfterRebufferMs = */ 500
-            )
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
-
-        val renderersFactory = DefaultRenderersFactory(context)
-            .setEnableDecoderFallback(true)
-            .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-                val decoders = MediaCodecSelector.DEFAULT.getDecoderInfos(
-                    mimeType,
-                    requiresSecureDecoder,
-                    requiresTunnelingDecoder
-                )
-                // Skip buggy emulator goldfish codecs; real devices are unaffected
-                val filtered = decoders.filterNot {
-                    it.name.contains("goldfish", ignoreCase = true)
-                }
-                filtered.ifEmpty { decoders }
-            }
-
-        ExoPlayer.Builder(context, renderersFactory)
-            .setLoadControl(loadControl)
-            .build()
-            .apply {
-                repeatMode = Player.REPEAT_MODE_OFF
-                playWhenReady = true
-            }
-    }
-
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-
-    LaunchedEffect(state.feed, demo.videoRes, reloadKey) {
-        playbackError = null
-        val videoRes = demo.videoRes
-        if (videoRes == null) {
-            isBuffering = false
-            player.pause()
-            player.clearMediaItems()
-        } else {
-            isBuffering = true
-            val uri = Uri.parse("android.resource://${context.packageName}/$videoRes")
-            val mediaItem = MediaItem.Builder()
-                .setUri(uri)
-                .setMediaId(state.feed.name)
-                .build()
-            player.setMediaItem(mediaItem)
-            player.prepare()
-            player.playWhenReady = !viewModel.uiState.value.eventSheetOpen
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, player) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> player.playWhenReady = false
-                Lifecycle.Event.ON_RESUME -> {
-                    val ui = viewModel.uiState.value
-                    val hasVideo = viewModel.demoFor(ui.feed).videoRes != null
-                    if (hasVideo && !ui.eventSheetOpen) {
-                        player.playWhenReady = true
-                    }
-                }
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            player.release()
-        }
-    }
-
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                when (playbackState) {
-                    Player.STATE_BUFFERING -> isBuffering = true
-                    Player.STATE_READY -> isBuffering = false
-                    Player.STATE_ENDED -> {
-                        isBuffering = false
-                        val current = viewModel.uiState.value.feed
-                        val endedFeed = ReelFeed.values().find {
-                            it.name == player.currentMediaItem?.mediaId
-                        } ?: return
-                        if (endedFeed != current) return
-                        nextVideoFeed(current)?.let { viewModel.selectFeed(it) }
-                    }
-                    Player.STATE_IDLE -> Unit
-                }
-            }
-
-            override fun onRenderedFirstFrame() {
-                isBuffering = false
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                Log.e(TAG, "Playback error (${error.errorCodeName})", error)
-                isBuffering = false
-                playbackError = "Unable to play video (${error.errorCodeName})"
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
+    val isModalPaused = state.eventSheetOpen || navigatedOut
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MediaBottom)
     ) {
-        ReelMedia(
-            player = player,
-            videoRes = demo.videoRes,
-            isBuffering = isBuffering,
-            playbackError = playbackError,
-            onRetry = { reloadKey++ }
-        )
+        VerticalPager(
+            state = pagerState,
+            beyondViewportPageCount = 0,
+            modifier = Modifier.fillMaxSize()
+        ) { pageIndex ->
+            val pageFeed = feeds[pageIndex]
+            val pageDemo = remember(pageFeed) { viewModel.demoFor(pageFeed) }
+            val isActivePage =
+                pagerState.settledPage == pageIndex && !pagerState.isScrollInProgress
+            val pageUiState = if (pageFeed == state.feed) {
+                state
+            } else {
+                ReelsUiState(feed = pageFeed)
+            }
 
-        // Readability scrims: subtle top shade, stronger bottom gradient.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.35f),
-                        0.25f to Color.Transparent,
-                        0.55f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.65f)
-                    )
-                )
-        )
+            ReelPagerItem(
+                pageFeed = pageFeed,
+                demo = pageDemo,
+                pageUiState = pageUiState,
+                isActivePage = isActivePage,
+                isModalPaused = isModalPaused,
+                bottomOverlay = bottomOverlay,
+                onAutoAdvance = { nextFeed -> viewModel.selectFeed(nextFeed) },
+                onLikeToggle = viewModel::toggleLike,
+                onCommentsOpen = { viewModel.setCommentsOpen(true) },
+                onShare = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "${pageDemo.title} via Qadam Events")
+                    }
+                    context.startActivity(Intent.createChooser(send, "Share reel"))
+                },
+                onSaveToggle = viewModel::toggleSave,
+                onMoreOpen = { viewModel.setMoreOpen(true) },
+                onFollowToggle = viewModel::toggleFollow,
+                onEventOpen = {
+                    navigatedOut = true
+                    onOpenEvent(pageDemo.event)
+                }
+            )
+        }
 
         TopControls(
             feed = state.feed,
             onFeedSelected = viewModel::selectFeed,
+            onSearchClick = { placeholder("Reels search is coming soon") },
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
         )
 
-        ReelToolbar(
-            state = state,
-            demo = demo,
-            onLikeToggle = viewModel::toggleLike,
-            onCommentsOpen = { viewModel.setCommentsOpen(true) },
-            onShare = {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "${demo.title} via Qadam Events")
-                }
-                context.startActivity(Intent.createChooser(send, "Share reel"))
-            },
-            onSaveToggle = viewModel::toggleSave,
-            onMoreOpen = { viewModel.setMoreOpen(true) },
-            bottomOverlay = bottomOverlay,
-            modifier = Modifier.align(Alignment.BottomEnd)
-        )
-
-        BottomContent(
-            state = state,
-            demo = demo,
-            player = player,
-            hasVideo = demo.videoRes != null,
-            onFollowToggle = viewModel::toggleFollow,
-            onEventOpen = {
-                viewModel.setEventSheetOpen(true)
-                player.pause()
-            },
-            bottomOverlay = bottomOverlay,
-            modifier = Modifier.align(Alignment.BottomStart)
-        )
-
         if (state.eventSheetOpen) {
             ModalBottomSheet(
-                onDismissRequest = {
-                    viewModel.setEventSheetOpen(false)
-                    if (demo.videoRes != null) player.play()
-                },
+                onDismissRequest = { viewModel.setEventSheetOpen(false) },
                 sheetState = sheetState,
                 dragHandle = { BottomSheetDefaults.DragHandle() },
                 containerColor = SheetBackground
@@ -336,9 +255,221 @@ fun ReelsScreen(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun ReelPagerItem(
+    pageFeed: ReelFeed,
+    demo: ReelDemo,
+    pageUiState: ReelsUiState,
+    isActivePage: Boolean,
+    isModalPaused: Boolean,
+    bottomOverlay: Dp,
+    onAutoAdvance: (ReelFeed) -> Unit,
+    onLikeToggle: () -> Unit,
+    onCommentsOpen: () -> Unit,
+    onShare: () -> Unit,
+    onSaveToggle: () -> Unit,
+    onMoreOpen: () -> Unit,
+    onFollowToggle: () -> Unit,
+    onEventOpen: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var isBuffering by remember(pageFeed) { mutableStateOf(demo.videoRes != null) }
+    var isPlaying by remember(pageFeed) { mutableStateOf(false) }
+    var playbackError by remember(pageFeed) { mutableStateOf<String?>(null) }
+    var reloadKey by remember(pageFeed) { mutableIntStateOf(0) }
+
+    val player = remember(context, pageFeed, demo.videoRes) {
+        if (demo.videoRes == null) {
+            null
+        } else {
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    /* minBufferMs = */ 1_500,
+                    /* maxBufferMs = */ 5_000,
+                    /* bufferForPlaybackMs = */ 250,
+                    /* bufferForPlaybackAfterRebufferMs = */ 500
+                )
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+
+            val renderersFactory = DefaultRenderersFactory(context)
+                .setEnableDecoderFallback(true)
+                .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                    val decoders = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                        mimeType,
+                        requiresSecureDecoder,
+                        requiresTunnelingDecoder
+                    )
+                    // Skip buggy emulator goldfish codecs; real devices are unaffected
+                    val filtered = decoders.filterNot {
+                        it.name.contains("goldfish", ignoreCase = true)
+                    }
+                    filtered.ifEmpty { decoders }
+                }
+
+            ExoPlayer.Builder(context, renderersFactory)
+                .setLoadControl(loadControl)
+                .build()
+                .apply {
+                    repeatMode = Player.REPEAT_MODE_OFF
+                    playWhenReady = false
+                }
+        }
+    }
+
+    if (player != null) {
+        LaunchedEffect(player, demo.videoRes, reloadKey) {
+            playbackError = null
+            val videoRes = demo.videoRes ?: return@LaunchedEffect
+            isBuffering = true
+            val uri = Uri.parse("android.resource://${context.packageName}/$videoRes")
+            val mediaItem = MediaItem.Builder()
+                .setUri(uri)
+                .setMediaId(pageFeed.name)
+                .build()
+            player.setMediaItem(mediaItem)
+            player.prepare()
+        }
+
+        LaunchedEffect(player, isActivePage, isModalPaused) {
+            val canResume = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (isActivePage && !isModalPaused && canResume) {
+                if (player.playbackState == Player.STATE_ENDED) {
+                    player.seekTo(0)
+                }
+                player.playWhenReady = true
+            } else {
+                player.playWhenReady = false
+                player.pause()
+                if (!isActivePage && player.playbackState != Player.STATE_IDLE) {
+                    player.seekTo(0)
+                }
+            }
+        }
+
+        DisposableEffect(lifecycleOwner, player, isActivePage, isModalPaused) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE,
+                    Lifecycle.Event.ON_STOP -> {
+                        player.playWhenReady = false
+                        player.pause()
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (isActivePage && !isModalPaused) {
+                            if (player.playbackState == Player.STATE_ENDED) {
+                                player.seekTo(0)
+                            }
+                            player.playWhenReady = true
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+
+        DisposableEffect(player) {
+            val listener = object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    when (playbackState) {
+                        Player.STATE_BUFFERING -> isBuffering = true
+                        Player.STATE_READY -> isBuffering = false
+                        Player.STATE_ENDED -> {
+                            isBuffering = false
+                            if (isActivePage) {
+                                nextVideoFeed(pageFeed)?.let(onAutoAdvance)
+                            }
+                        }
+                        Player.STATE_IDLE -> Unit
+                    }
+                }
+
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
+
+                override fun onRenderedFirstFrame() {
+                    isBuffering = false
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    Log.e(TAG, "Playback error (${error.errorCodeName})", error)
+                    isBuffering = false
+                    playbackError = "Unable to play video (${error.errorCodeName})"
+                }
+            }
+            player.addListener(listener)
+            onDispose {
+                player.removeListener(listener)
+                player.release()
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ReelMedia(
+            player = player,
+            videoRes = demo.videoRes,
+            isBuffering = isBuffering,
+            playbackError = playbackError,
+            onRetry = { reloadKey++ }
+        )
+
+        // Readability scrims: subtle top shade, stronger bottom gradient.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.35f),
+                        0.25f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.65f)
+                    )
+                )
+        )
+
+        ReelToolbar(
+            state = pageUiState,
+            demo = demo,
+            onLikeToggle = onLikeToggle,
+            onCommentsOpen = onCommentsOpen,
+            onShare = onShare,
+            onSaveToggle = onSaveToggle,
+            onMoreOpen = onMoreOpen,
+            bottomOverlay = bottomOverlay,
+            modifier = Modifier.align(Alignment.BottomEnd)
+        )
+
+        BottomContent(
+            state = pageUiState,
+            demo = demo,
+            player = player,
+            hasVideo = demo.videoRes != null,
+            isActivePage = isActivePage,
+            isPlaying = isPlaying,
+            isBuffering = isBuffering,
+            onFollowToggle = onFollowToggle,
+            onEventOpen = {
+                player?.pause()
+                onEventOpen()
+            },
+            bottomOverlay = bottomOverlay,
+            modifier = Modifier.align(Alignment.BottomStart)
+        )
+    }
+}
+
 @Composable
 private fun ReelMedia(
-    player: ExoPlayer,
+    player: ExoPlayer?,
     videoRes: Int?,
     isBuffering: Boolean,
     playbackError: String?,
@@ -370,7 +501,7 @@ private fun ReelMedia(
             modifier = Modifier.size(96.dp)
         )
 
-        if (videoRes != null) {
+        if (videoRes != null && player != null) {
             ReelVideoPlayer(
                 player = player,
                 modifier = Modifier.fillMaxSize()
@@ -452,6 +583,7 @@ private fun ReelVideoPlayer(
 private fun TopControls(
     feed: ReelFeed,
     onFeedSelected: (ReelFeed) -> Unit,
+    onSearchClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -463,7 +595,7 @@ private fun TopControls(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ReelFeed.values().forEach { option ->
+            ReelFeed.entries.forEach { option ->
                 FeedLabel(
                     option = option,
                     selected = option == feed,
@@ -472,13 +604,11 @@ private fun TopControls(
                 )
             }
         }
-        Box(
-            contentAlignment = Alignment.Center,
+        IconButton(
+            onClick = onSearchClick,
             modifier = Modifier
-                .padding(end = 8.dp)
-                .size(32.dp)
-                .clip(CircleShape)
-                .clickable(onClick = { })
+                .padding(end = 4.dp)
+                .size(48.dp)
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.tab_explore_search),
@@ -497,20 +627,25 @@ private fun RowScope.FeedLabel(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Text(
-        text = option.label,
-        fontFamily = AlumniSansSc,
-        fontWeight = FontWeight.Bold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        color = if (selected) Accent else Color.White.copy(alpha = 0.75f),
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        softWrap = false,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp)
-    )
+    ) {
+        Text(
+            text = option.label,
+            fontFamily = AlumniSansSc,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            color = if (selected) Accent else Color.White.copy(alpha = 0.80f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
@@ -596,7 +731,8 @@ private fun ToolbarAction(
             text = label,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             color = Color.White,
             maxLines = 1
         )
@@ -607,8 +743,11 @@ private fun ToolbarAction(
 private fun BottomContent(
     state: ReelsUiState,
     demo: ReelDemo,
-    player: ExoPlayer,
+    player: ExoPlayer?,
     hasVideo: Boolean,
+    isActivePage: Boolean,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
     onFollowToggle: () -> Unit,
     onEventOpen: () -> Unit,
     bottomOverlay: Dp = 0.dp,
@@ -623,7 +762,7 @@ private fun BottomContent(
             Icon(
                 painter = painterResource(id = R.drawable.tab_profile_person),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = Color.White.copy(alpha = 0.90f),
                 modifier = Modifier.size(28.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -632,17 +771,21 @@ private fun BottomContent(
                     text = demo.creatorName,
                     fontFamily = AlumniSansSc,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
                     color = Color.White,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = demo.timeLocation,
                     fontFamily = AlumniSansSc,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.70f),
-                    maxLines = 1
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    color = Color.White.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             FollowText(
@@ -657,8 +800,8 @@ private fun BottomContent(
             text = demo.title,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Bold,
-            fontSize = 17.sp,
-            lineHeight = 20.sp,
+            fontSize = 18.sp,
+            lineHeight = 22.sp,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -670,9 +813,9 @@ private fun BottomContent(
             text = demo.caption,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 17.sp,
-            color = Color.White.copy(alpha = 0.90f),
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            color = Color.White.copy(alpha = 0.92f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -688,7 +831,9 @@ private fun BottomContent(
 
         ReelProgress(
             player = player,
-            active = hasVideo,
+            active = hasVideo && isActivePage,
+            isPlaying = isPlaying,
+            isBuffering = isBuffering,
             feedKey = state.feed
         )
     }
@@ -699,18 +844,24 @@ private fun FollowText(
     followed: Boolean,
     onClick: () -> Unit
 ) {
-    Text(
-        text = if (followed) "Following" else "Follow",
-        fontFamily = AlumniSansSc,
-        fontWeight = FontWeight.Bold,
-        fontSize = 13.sp,
-        color = if (followed) Color.White.copy(alpha = 0.60f) else Color.White,
-        maxLines = 1,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-    )
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = if (followed) "Following" else "Follow",
+            fontFamily = AlumniSansSc,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            color = if (followed) Color.White.copy(alpha = 0.70f) else Color.White,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -720,13 +871,17 @@ private fun LinkedEventCard(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onOpen)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             painter = painterResource(id = R.drawable.ic_schedule),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.80f),
+            tint = Color.White.copy(alpha = 0.85f),
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -735,8 +890,8 @@ private fun LinkedEventCard(
                 text = demo.event.title,
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -746,9 +901,9 @@ private fun LinkedEventCard(
                 text = demo.event.time,
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Normal,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-                color = Color.White.copy(alpha = 0.80f),
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                color = Color.White.copy(alpha = 0.85f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -759,12 +914,9 @@ private fun LinkedEventCard(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onOpen)
+        IconButton(
+            onClick = onOpen,
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_arrow_forward),
@@ -785,16 +937,17 @@ private fun EventMetaLine(
         Icon(
             painter = painterResource(id = iconRes),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.80f),
-            modifier = Modifier.size(14.dp)
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = text,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Normal,
-            fontSize = 12.sp,
-            color = Color.White.copy(alpha = 0.80f),
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            color = Color.White.copy(alpha = 0.85f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -813,30 +966,19 @@ private fun EventDetailsSheet(
             .padding(horizontal = 20.dp)
             .padding(bottom = 32.dp)
     ) {
-        val cover = rememberContentImageBitmap(event.coverImageUri)
-        if (cover != null) {
-            Image(
-                bitmap = cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
-                    .clip(RoundedCornerShape(16.dp))
-            )
-        } else {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xFFC9D4F2), Color(0xFF9FB4DD))
-                        )
+        EventCoverImage(
+            uriString = event.coverImageUri,
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (event.coverImageUri.isNullOrBlank()) 120.dp else 160.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFFC9D4F2), Color(0xFF9FB4DD))
                     )
-            ) {
+                ),
+            fallback = {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_schedule),
                     contentDescription = null,
@@ -844,7 +986,7 @@ private fun EventDetailsSheet(
                     modifier = Modifier.size(32.dp)
                 )
             }
-        }
+        )
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -852,8 +994,8 @@ private fun EventDetailsSheet(
             text = event.title,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Bold,
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
             color = SheetNavy,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -875,26 +1017,14 @@ private fun EventDetailsSheet(
                 text = event.category.ifBlank { "Event" },
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 color = SheetNavy,
                 maxLines = 1,
                 modifier = Modifier
                     .background(Color(0xFFE4E7FA), RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             )
-            if (event.isUpcoming) {
-                Text(
-                    text = "Upcoming",
-                    fontFamily = AlumniSansSc,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = SheetNavy,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .background(Color(0xFFE4E7FA), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -903,8 +1033,8 @@ private fun EventDetailsSheet(
             text = event.description.ifBlank { "Details for this event are coming soon." },
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
             color = SheetMuted
         )
     }
@@ -920,14 +1050,15 @@ private fun SheetMetaLine(
             painter = painterResource(id = iconRes),
             contentDescription = null,
             tint = SheetMuted,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = text,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
             color = SheetNavy,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -937,46 +1068,58 @@ private fun SheetMetaLine(
 
 @Composable
 private fun ReelProgress(
-    player: ExoPlayer,
+    player: ExoPlayer?,
     active: Boolean,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
     feedKey: ReelFeed,
     modifier: Modifier = Modifier
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var progress by remember(feedKey) { mutableFloatStateOf(0f) }
+    var progress by remember(feedKey, active) { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(player, lifecycleOwner, active, feedKey) {
-        if (!active) {
+    LaunchedEffect(player, lifecycleOwner, active, isPlaying, isBuffering, feedKey) {
+        if (!active || player == null) {
             progress = 0f
             return@LaunchedEffect
         }
+
+        val snapshotDuration = player.duration
+        if (snapshotDuration > 0L) {
+            progress = (player.currentPosition.toFloat() / snapshotDuration).coerceIn(0f, 1f)
+        }
+
+        if (!isPlaying || isBuffering) return@LaunchedEffect
+
+        // Poll ExoPlayer on vsync (~60fps) while actively playing so the
+        // progress line advances smoothly and freezes cleanly when paused.
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val duration = player.duration
-                progress = if (duration > 0L) {
-                    (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
-                } else {
-                    0f
+                withFrameMillis {
+                    val duration = player.duration
+                    if (duration > 0L) {
+                        progress = (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
+                    }
                 }
-                delay(200)
             }
         }
     }
 
-    Box(
+    Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(4.dp)
-            .clip(RoundedCornerShape(50.dp))
-            .background(Color.White.copy(alpha = 0.25f))
+            .clip(RoundedCornerShape(50))
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(4.dp)
-                .clip(RoundedCornerShape(50.dp))
-                .background(Color.White)
-        )
+        drawRect(color = Color.White.copy(alpha = 0.25f))
+        val clamped = progress.coerceIn(0f, 1f)
+        if (clamped > 0f) {
+            drawRoundRect(
+                color = Color.White,
+                size = Size(width = size.width * clamped, height = size.height),
+                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
+            )
+        }
     }
 }
 
@@ -989,7 +1132,8 @@ private fun CommentsDialog(onDismiss: () -> Unit) {
                 text = "Comments (demo)",
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
+                fontSize = 18.sp,
+                lineHeight = 24.sp
             )
         },
         text = {
@@ -997,22 +1141,25 @@ private fun CommentsDialog(onDismiss: () -> Unit) {
                 Text(
                     text = "Aigerim • That atmosphere was unreal!",
                     fontFamily = AlumniSansSc,
-                    fontSize = 13.sp,
-                    color = Color.Black.copy(alpha = 0.75f)
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Dias • Who is joining next year?",
                     fontFamily = AlumniSansSc,
-                    fontSize = 13.sp,
-                    color = Color.Black.copy(alpha = 0.75f)
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Commenting is not connected yet.",
                     fontFamily = AlumniSansSc,
-                    fontSize = 12.sp,
-                    color = Color.Black.copy(alpha = 0.50f)
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         },
@@ -1022,7 +1169,7 @@ private fun CommentsDialog(onDismiss: () -> Unit) {
                     text = "Close",
                     fontFamily = AlumniSansSc,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp
+                    fontSize = 15.sp
                 )
             }
         }
@@ -1045,7 +1192,7 @@ private fun MoreMenu(
                     Text(
                         text = "Report",
                         fontFamily = AlumniSansSc,
-                        fontSize = 14.sp
+                        fontSize = 15.sp
                     )
                 },
                 onClick = { onPlaceholder("Report") }
@@ -1055,7 +1202,7 @@ private fun MoreMenu(
                     Text(
                         text = "Not interested",
                         fontFamily = AlumniSansSc,
-                        fontSize = 14.sp
+                        fontSize = 15.sp
                     )
                 },
                 onClick = { onPlaceholder("Not interested") }
@@ -1065,7 +1212,7 @@ private fun MoreMenu(
                     Text(
                         text = "Copy link",
                         fontFamily = AlumniSansSc,
-                        fontSize = 14.sp
+                        fontSize = 15.sp
                     )
                 },
                 onClick = { onPlaceholder("Copy link") }
