@@ -1,7 +1,9 @@
 package com.bekaryab.qadamevents.ui.events.components
 
-import androidx.compose.foundation.Image
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,31 +38,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.domain.model.Event
-import com.bekaryab.qadamevents.ui.auth.Green
 import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
+import com.bekaryab.qadamevents.ui.theme.QadamError
+import com.bekaryab.qadamevents.ui.theme.QadamMutedText
+import com.bekaryab.qadamevents.ui.theme.QadamNavy
 
-private val CardNavy = Color(0xFF2E3768)
-private val CardMuted = Color(0xFF7B8AA0)
-private val InfoBackground = Color(0xFFF7F4EE)
-private val IconGray = Color(0xFF9AA3B2)
+private val CardNavy = QadamNavy
+private val CharcoalNavy = Color(0xFF1B202D)
+private val CardGlassBorder = Color.White.copy(alpha = 0.72f)
+private val CardGlassFill = Color.White.copy(alpha = 0.52f)
 
-// Deterministic pastel image tones; no event artwork exists yet.
-private val ImageTones = listOf(
-    Color(0xFFDDE3F2),
-    Color(0xFFD8E8E4),
-    Color(0xFFE9E2F2)
+// Scenic gradient tones behind full-bleed cards when no cover image exists.
+private val CardGradientTones = listOf(
+    listOf(Color(0xFF5D76A8), Color(0xFF2D3C5E)),
+    listOf(Color(0xFF4F877D), Color(0xFF254846)),
+    listOf(Color(0xFF7B63B8), Color(0xFF3E2D6E))
 )
 
 /**
@@ -78,6 +89,99 @@ enum class CardAction(val label: String) {
     RESTORE("Restore")
 }
 
+/**
+ * Velvety matte dark charcoal-navy (#1B202D) frosted glass blur overlay over
+ * the lower ~45% of the card, feathering smoothly upward into the crisp photo
+ * above with zero hard line or visible seam.
+ */
+@Composable
+fun FeatheredGlassyBottomOverlay(
+    coverImageUri: String?,
+    modifier: Modifier = Modifier,
+    fadeStartFraction: Float = 0.38f,
+    blurRadius: Dp = 18.dp
+) {
+    val s0 = fadeStartFraction.coerceIn(0.20f, 0.65f)
+    val s1 = (s0 + 0.11f).coerceAtMost(0.80f)
+    val s2 = (s0 + 0.22f).coerceAtMost(0.86f)
+    val s3 = (s0 + 0.34f).coerceAtMost(0.92f)
+    val s4 = (s0 + 0.44f).coerceAtMost(0.97f)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !coverImageUri.isNullOrBlank()) {
+            EventCoverImage(
+                uriString = coverImageUri,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(blurRadius)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.00f to Color.Transparent,
+                                s0 to Color.Transparent,
+                                s1 to Color.Black.copy(alpha = 0.24f),
+                                s2 to Color.Black.copy(alpha = 0.68f),
+                                s3 to Color.Black,
+                                1.00f to Color.Black
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+            )
+        }
+
+        // Velvety matte charcoal-navy (#1B202D) vertical gradient feathering seamlessly upward.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color.Transparent,
+                        s0 to Color.Transparent,
+                        s1 to CharcoalNavy.copy(alpha = 0.16f),
+                        s2 to CharcoalNavy.copy(alpha = 0.52f),
+                        s3 to CharcoalNavy.copy(alpha = 0.84f),
+                        s4 to CharcoalNavy.copy(alpha = 0.96f),
+                        1.00f to CharcoalNavy
+                    )
+                )
+        )
+    }
+}
+
+/**
+ * Date badge docked flush into the top-left corner of a clipped card (`0.dp`
+ * top/start offset), rounded only on its exposed inner (`bottomEnd`) corner.
+ */
+@Composable
+fun CornerDockedDateBadge(
+    dateBadge: String,
+    modifier: Modifier = Modifier
+) {
+    val badgeShape = RoundedCornerShape(bottomEnd = 18.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(badgeShape)
+            .background(Color.White, badgeShape)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = dateBadge,
+            fontFamily = AlumniSansSc,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            lineHeight = 14.sp,
+            letterSpacing = 0.5.sp,
+            color = CardNavy,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 fun ProfileEventCard(
     event: Event,
@@ -92,199 +196,194 @@ fun ProfileEventCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val cardPalette = CardGradientTones[event.id.hashCode().mod(CardGradientTones.size)]
+    val cardShape = RoundedCornerShape(24.dp)
 
     Surface(
+        onClick = onOpenClick,
         modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 2.dp,
-                shape = RoundedCornerShape(18.dp),
+                elevation = 8.dp,
+                shape = cardShape,
                 clip = false,
-                spotColor = Color.Black.copy(alpha = 0.10f),
-                ambientColor = Color.Black.copy(alpha = 0.10f)
+                spotColor = CharcoalNavy.copy(alpha = 0.18f),
+                ambientColor = CharcoalNavy.copy(alpha = 0.10f)
             ),
-        shape = RoundedCornerShape(18.dp),
-        color = InfoBackground,
+        shape = cardShape,
+        color = CharcoalNavy,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(80.dp)
-                    .background(ImageTones[event.id.hashCode().mod(ImageTones.size)])
-            ) {
-                // Actual cover photo when the event has one; the pastel tone
-                // stays behind as the fallback while it loads or if missing.
-                val cover = rememberContentImageBitmap(event.coverImageUri)
-                if (cover != null) {
-                    Image(
-                        bitmap = cover,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(238.dp)
+                .background(Brush.verticalGradient(cardPalette))
+        ) {
+            // Full-bleed cover photo filling the entire card.
+            EventCoverImage(
+                uriString = event.coverImageUri,
+                contentDescription = event.title,
+                modifier = Modifier.fillMaxSize(),
+                fallback = {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_events),
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                if (event.isUpcoming) {
-                    Text(
-                        text = "UPCOMING",
-                        fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                        color = Green,
-                        maxLines = 1,
+                        tint = Color.White.copy(alpha = 0.22f),
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-
+                            .padding(bottom = 68.dp)
+                            .size(44.dp)
                     )
                 }
+            )
 
-                Text(
-                    text = event.dateBadge,
-                    fontFamily = AlumniSansSc,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 0.5.sp,
-                    color = CardNavy,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
+            // Bottom ~45% velvety matte dark charcoal-navy (#1B202D) frosted fade.
+            FeatheredGlassyBottomOverlay(
+                coverImageUri = event.coverImageUri,
+                fadeStartFraction = 0.36f,
+                blurRadius = 18.dp
+            )
 
+            if (event.dateBadge.isNotBlank()) {
+                CornerDockedDateBadge(
+                    dateBadge = event.dateBadge,
+                    modifier = Modifier.align(Alignment.TopStart)
                 )
+            }
 
-                // Owner-only overflow menu; absent (and layout-free) when
-                // actions is empty so other tabs render exactly as before.
-                if (actions.isNotEmpty()) {
-                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                        IconButton(
-                            onClick = { menuOpen = true },
+            // Translucent circular glass 3-dot button at top-right.
+            if (actions.isNotEmpty()) {
+                Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .padding(2.dp)
-                                .size(40.dp)
+                                .size(32.dp)
+                                .background(CardGlassFill, CircleShape)
+                                .border(1.dp, CardGlassBorder, CircleShape)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .background(Color.White, CircleShape)
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_more_vert),
-                                    contentDescription = "Event actions",
-                                    tint = CardNavy,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false }
-                        ) {
-                            actions.forEach { action ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = action.label,
-                                            fontFamily = AlumniSansSc,
-                                            fontSize = 13.sp,
-                                            color = CardNavy
-                                        )
-                                    },
-                                    onClick = {
-                                        menuOpen = false
-                                        if (action == CardAction.DELETE) {
-                                            confirmDelete = true
-                                        } else {
-                                            onAction(action, event)
-                                        }
-                                    }
-                                )
-                            }
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_more_vert),
+                                contentDescription = "Event actions",
+                                tint = CardNavy,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
-                    if (confirmDelete) {
-                        AlertDialog(
-                            onDismissRequest = { confirmDelete = false },
-                            title = {
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false }
+                    ) {
+                        actions.forEach { action ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = action.label,
+                                        fontFamily = AlumniSansSc,
+                                        fontSize = 15.sp,
+                                        lineHeight = 20.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    if (action == CardAction.DELETE) {
+                                        confirmDelete = true
+                                    } else {
+                                        onAction(action, event)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+                if (confirmDelete) {
+                    AlertDialog(
+                        onDismissRequest = { confirmDelete = false },
+                        title = {
+                            Text(
+                                text = "Delete \"${event.title}\"?",
+                                fontFamily = AlumniSansSc,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                lineHeight = 24.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = "This will permanently delete the event. " +
+                                    "This cannot be undone.",
+                                fontFamily = AlumniSansSc,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    confirmDelete = false
+                                    onAction(CardAction.DELETE, event)
+                                }
+                            ) {
                                 Text(
-                                    text = "Delete \"${event.title}\"?",
+                                    text = "Delete",
                                     fontFamily = AlumniSansSc,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = CardNavy
+                                    fontSize = 15.sp,
+                                    color = QadamError
                                 )
-                            },
-                            text = {
-                                Text(
-                                    text = "This will permanently delete the event. " +
-                                        "This cannot be undone.",
-                                    fontFamily = AlumniSansSc,
-                                    fontSize = 13.sp,
-                                    color = CardMuted
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(
-                                    onClick = {
-                                        confirmDelete = false
-                                        onAction(CardAction.DELETE, event)
-                                    }
-                                ) {
-                                    Text(
-                                        text = "Delete",
-                                        fontFamily = AlumniSansSc,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = Color(0xFFB3261E)
-                                    )
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { confirmDelete = false }) {
-                                    Text(
-                                        text = "Cancel",
-                                        fontFamily = AlumniSansSc,
-                                        fontSize = 14.sp,
-                                        color = CardNavy
-                                    )
-                                }
                             }
-                        )
-                    }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmDelete = false }) {
+                                Text(
+                                    text = "Cancel",
+                                    fontFamily = AlumniSansSc,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    )
                 }
             }
 
+            // Crisp white typography & iconography over the dark charcoal frosted area.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 8.dp)
             ) {
                 Text(
                     text = event.title,
                     fontFamily = AlumniSansSc,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    lineHeight = 15.sp,
-                    color = CardNavy,
+                    fontSize = 17.sp,
+                    lineHeight = 20.sp,
+                    color = Color.White,
                     maxLines = 2,
-                    minLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 6.dp)
                 )
 
-                Spacer(modifier = Modifier.height(-4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 InfoLine(
                     iconRes = R.drawable.ic_place,
-                    contentDescription = "Location",
-                    text = event.location
+                    text = event.location,
+                    modifier = Modifier.padding(end = 6.dp)
                 )
 
-                Spacer(modifier = Modifier.height(1.dp))
+                Spacer(modifier = Modifier.height(2.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -297,16 +396,17 @@ fun ProfileEventCard(
                         Icon(
                             painter = painterResource(id = R.drawable.ic_schedule),
                             contentDescription = null,
-                            tint = IconGray,
-                            modifier = Modifier.size(14.dp)
+                            tint = Color.White.copy(alpha = 0.80f),
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = event.time,
                             fontFamily = AlumniSansSc,
                             fontWeight = FontWeight.Normal,
-                            fontSize = 11.sp,
-                            color = CardMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            color = Color.White.copy(alpha = 0.90f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -315,18 +415,23 @@ fun ProfileEventCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(CardNavy)
-                            // No details destination exists yet; kept ready.
                             .clickable(onClick = onOpenClick)
                     ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_arrow_forward),
-                            contentDescription = "Open event details",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(Color.White, CircleShape)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_arrow_forward),
+                                contentDescription = "Open event details",
+                                tint = CardNavy,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -337,26 +442,27 @@ fun ProfileEventCard(
 @Composable
 private fun InfoLine(
     iconRes: Int,
-    contentDescription: String,
-    text: String
+    text: String,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             painter = painterResource(id = iconRes),
             contentDescription = null,
-            tint = IconGray,
-            modifier = Modifier.size(14.dp)
+            tint = Color.White.copy(alpha = 0.80f),
+            modifier = Modifier.size(15.dp)
         )
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(5.dp))
         Text(
             text = text,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Normal,
-            fontSize = 11.sp,
-            color = CardMuted,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            color = Color.White.copy(alpha = 0.90f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -413,16 +519,17 @@ fun EventsEmptyState(
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
-                tint = IconGray,
-                modifier = Modifier.size(40.dp)
+                tint = QadamMutedText,
+                modifier = Modifier.size(44.dp)
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = message,
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                color = CardMuted,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                color = QadamMutedText,
                 textAlign = TextAlign.Center
             )
         }

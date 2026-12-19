@@ -29,23 +29,12 @@ interface EventRepository {
     /** Archives or restores the event with the given id; fails if missing. */
     suspend fun setArchived(id: String, archived: Boolean): Result<Event>
 
-    /**
-     * Simulation control for the SIS 4 data layer only. When true, the
-     * simulated read operations below fail instead of returning data.
-     * Defaults to false, so production paths are unaffected.
-     */
-    var shouldFail: Boolean
-
-    /**
-     * Simulated remote read: suspends ~1.5s, then returns stored user events
-     * plus local test data (or a failure when [shouldFail] is set). Used only
-     * by the SIS 4 Events flow; the instant [events] flow above is untouched.
-     */
+    /** Returns active events for the current user. */
     suspend fun getEvents(): Result<List<Event>>
 
-    /** Simulated remote search over title, location, description, category. */
+    /** Searches active events over title, location, description, category. */
     suspend fun searchEvents(query: String): Result<List<Event>>
 
-    /** Simulated remote lookup; fails when no event has the given id. */
+    /** Looks up a single event by id; fails when no event has the given id. */
     suspend fun getEventDetails(id: String): Result<Event>
 }

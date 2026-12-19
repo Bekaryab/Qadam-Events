@@ -2,27 +2,39 @@
 package com.bekaryab.qadamevents.ui.auth
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,10 +47,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
+import kotlinx.coroutines.launch
 
 // WELCOME uses the genuine static alumni_sans_sc_blackitalic.ttf face
 // (verified: "Alumni Sans SC Black Italic", usWeightClass = 900, non-variable),
@@ -53,218 +67,258 @@ private val LoginRed = Color(0xFFB12629)
 fun LoginScreen(
     state: AuthUiState,
     onLogin: (String, String) -> Unit,
-    onOpenRegister: () -> Unit
+    onOpenRegister: () -> Unit,
+    onSocialClick: (String) -> Unit = {}
 ) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // Same full-screen cyan system as the Register page: edge-to-edge
-            // #BFE0E1 background, safe-drawing insets, and a full-height parent
-            // so the weighted Spacer anchors the card toward the bottom.
-            .background(OuterBackground)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        AuthBackgroundSlot()
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(color = OuterBackground)
-                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
         ) {
             Column(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 LoginHeader(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.weight(1f))
-
-                AuthCard {
-                    Text(
-                        text = "HI, HOW ARE YOU?",
-                        fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 25.sp,
-                        color = Color.Black,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Text(
-                        text = "SIGN IN TO CONTINUE YOUR JOURNEY",
-                        modifier = Modifier.fillMaxWidth(),
-                        fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 20.sp,
-                        lineHeight = 24.sp,
-                        letterSpacing = 0.sp,
-                        color = Color.Black.copy(alpha = 0.5f),
-                        textAlign = TextAlign.Center
-                    )
-
-                    AuthTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = "EMAIL",
-                        iconRes = R.drawable.ic_email,
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next,
-                        enabled = !state.isLoading
-                    )
-
-                    AuthTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = "PASSWORD",
-                        iconRes = R.drawable.ic_lock,
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                        password = true,
-                        enabled = !state.isLoading
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        androidx.compose.material3.TextButton(
-                            // No forgot-password flow exists in the backend;
-                            // visual entry point only.
-                            onClick = { },
-                            enabled = !state.isLoading
-                        ) {
-                            Text(
-                                text = "FORGOT PASSWORD?",
-                                fontFamily = AlumniSansSc,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 10.sp,
-                                color = Purple
-                            )
+                LoginFormCard(
+                    state = state,
+                    onLogin = onLogin,
+                    onOpenRegister = onOpenRegister,
+                    onSocialClick = { provider ->
+                        onSocialClick(provider)
+                        scope.launch {
+                            snackbarHostState.showSnackbar("$provider sign-in coming soon")
                         }
                     }
-
-                    if (state.errorMessage != null) {
-                        Text(
-                            text = state.errorMessage,
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-
-                    SubmitButton(
-                        onClick = { onLogin(email.trim(), password) },
-                        isLoading = state.isLoading
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OrDivider()
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    SocialButtonsRow()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "ALREADY HAVE AN ACCOUNT?",
-                            fontFamily = AlumniSansSc,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 9.sp,
-                            color = Muted
-                        )
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        androidx.compose.material3.TextButton(
-                            // Preserves the existing navigation callback: the graph
-                            // exposes only onOpenRegister here. NOTE: the Figma row
-                            // labels this action LOGIN; rename to REGISTER if the
-                            // design is ever reconciled with its destination.
-                            onClick = onOpenRegister
-                        ) {
-                            Text(
-                                text = "LOGIN",
-                                fontFamily = AlumniSansSc,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 10.sp,
-                                color = Purple
-                            )
-                        }
-                    }
-                }
+                )
             }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }
 
 @Composable
-private fun LoginHeader(
-    modifier: Modifier = Modifier
+fun LoginFormCard(
+    state: AuthUiState,
+    onLogin: (String, String) -> Unit,
+    onOpenRegister: () -> Unit,
+    modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") onSocialClick: (String) -> Unit = {}
 ) {
-    // Same responsive approach as the Register header: Figma sizes (96 / 70)
-    // scaled by (availableWidth / 365) so the oversized type is preserved on wide
-    // screens yet never clips on narrow phones. WELCOME is top-start; COMING SOON
-    // is right-aligned beneath it with an intentional slight overlap. Right edge
-    // alignment (instead of a fixed X offset) guarantees no horizontal overflow.
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+
+    AuthCard(modifier = modifier) {
+        AuthTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = "Email address",
+            iconRes = R.drawable.ic_email,
+            keyboardType = KeyboardType.Email,
+            imeAction = ImeAction.Next,
+            enabled = !state.isLoading
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            AuthTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = "Password",
+                iconRes = R.drawable.ic_lock,
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+                password = true,
+                enabled = !state.isLoading
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Text(
+                    text = "Forgot password?",
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .clickable(enabled = !state.isLoading) { }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+            }
+        }
+
+        if (state.errorMessage != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFFFFEBEE).copy(alpha = 0.95f)
+            ) {
+                Text(
+                    text = state.errorMessage,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = Color(0xFFB3261E),
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        SubmitButton(
+            onClick = { onLogin(email.trim(), password) },
+            isLoading = state.isLoading,
+            label = "Sign in"
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Don't have an account?",
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                color = Color.White.copy(alpha = 0.88f)
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Text(
+                text = "Register",
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                color = Color.White,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .clickable(onClick = onOpenRegister)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun LoginHeader(
+    modifier: Modifier = Modifier,
+    topLineModifier: Modifier = Modifier,
+    bottomLineModifier: Modifier = Modifier,
+    sharedResources: Auth3DModelResources? = null,
+    isModelActive: Boolean = true
+) {
+    val resources = sharedResources ?: rememberAuth3DModelResources()
+
+    // Responsive 365dp reference scaling preserving original Figma proportions:
+    // welcome_app.glb replaces red WELCOME (top-start), coming_soon_app.glb replaces
+    // white COMING SOON (right-aligned beneath it), falling back to styled text if needed.
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth()
     ) {
         val referenceWidth = 365f
         val scale = (maxWidth.value / referenceWidth).coerceIn(0.72f, 1f)
 
-        val welcomeFontSize = (96f * scale).sp
-        val comingFontSize = (70f * scale).sp
-        val welcomeLineHeight = (89f * scale).sp
-        val comingLineHeight = (65f * scale).sp
+        val welcomeFontSize = (120f * scale).sp
+        val comingFontSize = (88f * scale).sp
+        val welcomeLineHeight = (108f * scale).sp
+        val comingLineHeight = (80f * scale).sp
 
-        // COMING SOON starts slightly above WELCOME's bottom edge (14dp overlap
-        // at scale 1) for the intended stacked overlap while staying readable.
-        val comingOffsetY = ((89f - 14f) * scale).dp
-        val headerHeight = ((89f - 14f + 65f) * scale).dp
+        val comingOffsetY = (138f * scale).dp
+        val headerHeight = (295f * scale).dp
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(headerHeight)
         ) {
-            Text(
-                text = "WELCOME",
-                modifier = Modifier.align(Alignment.TopStart),
-                fontFamily = WelcomeFamily,
-                fontWeight = FontWeight.Black,
-                fontStyle = FontStyle.Italic,
-                fontSize = welcomeFontSize,
-                lineHeight = welcomeLineHeight,
-                color = LoginRed,
-                textAlign = TextAlign.Start,
-                maxLines = 1,
-                softWrap = false
-            )
-            Text(
-                text = "COMING SOON",
+            AuthHeaderModel3D(
+                assetPath = "models/welcome_app.glb",
+                isActive = isModelActive,
+                resources = resources,
+                fallbackAlignment = Alignment.CenterStart,
+                targetFill = 0.96,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .offset(y = comingOffsetY),
-                fontFamily = AlumniSansSc,
-                fontWeight = FontWeight.Bold,
-                fontSize = comingFontSize,
-                lineHeight = comingLineHeight,
-                color = Color.White,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                softWrap = false
+                    .fillMaxWidth(0.95f)
+                    .height((142f * scale).dp)
+                    .padding(start = 4.dp)
+                    .offset(y = (22f * scale).dp)
+                    .then(topLineModifier),
+                fallbackContent = {
+                    Text(
+                        text = "WELCOME",
+                        fontFamily = WelcomeFamily,
+                        fontWeight = FontWeight.Black,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = welcomeFontSize,
+                        lineHeight = welcomeLineHeight,
+                        color = LoginRed,
+                        textAlign = TextAlign.Start,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            )
+            AuthHeaderModel3D(
+                assetPath = "models/coming_soon_app.glb",
+                isActive = isModelActive,
+                resources = resources,
+                fallbackAlignment = Alignment.CenterEnd,
+                targetFill = 0.96,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .fillMaxWidth(0.94f)
+                    .height((130f * scale).dp)
+                    .padding(end = 4.dp)
+                    .offset(y = comingOffsetY)
+                    .then(bottomLineModifier),
+                fallbackContent = {
+                    Text(
+                        text = "COMING SOON",
+                        modifier = Modifier.fillMaxWidth(),
+                        fontFamily = AlumniSansSc,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = comingFontSize,
+                        lineHeight = comingLineHeight,
+                        color = Color.White,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             )
         }
     }

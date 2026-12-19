@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -43,12 +45,17 @@ import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.domain.model.Event
 import com.bekaryab.qadamevents.ui.events.create.EventCategories
 import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
+import com.bekaryab.qadamevents.ui.theme.QadamBackground
+import com.bekaryab.qadamevents.ui.theme.QadamBorder
+import com.bekaryab.qadamevents.ui.theme.QadamMutedText
+import com.bekaryab.qadamevents.ui.theme.QadamNavy
+import com.bekaryab.qadamevents.ui.theme.QadamPurple
 
-private val EventsBackground = Color(0xFFDDF3F5)
-private val EventsNavy = Color(0xFF2E3768)
-private val EventsMuted = Color(0xFF7B8AA0)
-private val EventsBorder = Color(0xFFD4D4D4)
-private val EventsPurple = Color(0xFF6F49BF)
+private val EventsBackground = QadamBackground
+private val EventsNavy = QadamNavy
+private val EventsMuted = QadamMutedText
+private val EventsBorder = QadamBorder
+private val EventsPurple = QadamPurple
 
 /**
  * Stateless Events screen that renders community posts: renders [uiState] and
@@ -79,7 +86,7 @@ fun EventsScreen(
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Black,
             fontSize = 26.sp,
-            lineHeight = 28.sp,
+            lineHeight = 32.sp,
             color = EventsNavy,
             maxLines = 1
         )
@@ -94,16 +101,22 @@ fun EventsScreen(
                 Text(
                     text = "Search posts",
                     fontFamily = AlumniSansSc,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     color = EventsMuted
                 )
             },
+            textStyle = LocalTextStyle.current.copy(
+                fontFamily = AlumniSansSc,
+                fontSize = 16.sp,
+                lineHeight = 22.sp
+            ),
             leadingIcon = {
                 Icon(
                     painter = painterResource(id = R.drawable.tab_explore_search),
                     contentDescription = null,
                     tint = EventsMuted,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             },
             singleLine = true,
@@ -184,17 +197,18 @@ private fun CategoryChip(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) EventsPurple else Color.White)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Text(
             text = label,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 14.sp,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
             color = if (selected) Color.White else EventsNavy,
             textAlign = TextAlign.Center,
             maxLines = 1
@@ -212,7 +226,7 @@ private fun EventRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.White, RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -220,16 +234,18 @@ private fun EventRow(
                 text = event.title,
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
                 color = EventsNavy,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "${event.category} · ${event.location}",
                 fontFamily = AlumniSansSc,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
                 color = EventsMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -238,7 +254,7 @@ private fun EventRow(
         Spacer(modifier = Modifier.width(8.dp))
         IconButton(
             onClick = onFavoriteClick,
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 painter = painterResource(
@@ -277,7 +293,8 @@ private fun ErrorContent(
         Text(
             text = message,
             fontFamily = AlumniSansSc,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center
         )
@@ -290,7 +307,7 @@ private fun ErrorContent(
                 text = "Retry",
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 color = Color.White
             )
         }
@@ -308,14 +325,15 @@ private fun EmptyContent() {
             painter = painterResource(id = R.drawable.ic_schedule),
             contentDescription = null,
             tint = EventsMuted,
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(44.dp)
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = "No posts found",
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
             color = EventsMuted,
             textAlign = TextAlign.Center
         )

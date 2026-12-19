@@ -6,7 +6,6 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +35,8 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -44,7 +46,6 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,25 +54,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.ui.auth.BorderGray
 import com.bekaryab.qadamevents.ui.auth.Muted
 import com.bekaryab.qadamevents.ui.auth.Purple
 import com.bekaryab.qadamevents.ui.auth.SubmitButton
-import com.bekaryab.qadamevents.ui.events.components.rememberContentImageBitmap
+import com.bekaryab.qadamevents.ui.events.components.EventCoverImage
 import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
+import com.bekaryab.qadamevents.ui.theme.QadamBackground
+import com.bekaryab.qadamevents.ui.theme.QadamNavy
 
-private val ScreenBackground = Color(0xFFDDF3F5)
-private val CreateNavy = Color(0xFF2E3768)
+private val ScreenBackground = QadamBackground
+private val CreateNavy = QadamNavy
 private val CoverPlaceholder = Color(0xFFE3E7EB)
 private val FieldShape = RoundedCornerShape(13.dp)
 
@@ -82,7 +86,7 @@ fun CreateEventScreen(
     onSaved: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val coverPicker = rememberLauncherForActivityResult(
@@ -124,6 +128,7 @@ fun CreateEventScreen(
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Black,
             fontSize = 26.sp,
+            lineHeight = 32.sp,
             color = CreateNavy,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -178,6 +183,11 @@ fun CreateEventScreen(
                     trailingIcon = {
                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryOpen)
                     },
+                    textStyle = LocalTextStyle.current.copy(
+                        fontFamily = AlumniSansSc,
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp
+                    ),
                     modifier = Modifier
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth(),
@@ -195,7 +205,8 @@ fun CreateEventScreen(
                                 Text(
                                     text = category,
                                     fontFamily = AlumniSansSc,
-                                    fontSize = 14.sp
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp
                                 )
                             },
                             onClick = {
@@ -255,9 +266,11 @@ fun CreateEventScreen(
                     text = "Organizer · ${viewModel.organizerEmail}",
                     fontFamily = AlumniSansSc,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = Muted,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -272,9 +285,10 @@ fun CreateEventScreen(
             if (formError != null) {
                 Text(
                     text = formError,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.error,
                     fontFamily = AlumniSansSc,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -344,7 +358,6 @@ private fun CoverPicker(
     coverUri: String?,
     onPick: () -> Unit
 ) {
-    val bitmap = rememberContentImageBitmap(coverUri)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -355,49 +368,54 @@ private fun CoverPicker(
             .border(1.dp, BorderGray, RoundedCornerShape(16.dp))
             .clickable(onClick = onPick)
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = "Event cover preview",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+        EventCoverImage(
+            uriString = coverUri,
+            contentDescription = "Event cover preview",
+            modifier = Modifier.fillMaxSize(),
+            fallback = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.tab_create_plus),
+                        contentDescription = null,
+                        tint = CreateNavy,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "ADD COVER IMAGE",
+                        fontFamily = AlumniSansSc,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                        letterSpacing = 0.8.sp,
+                        color = CreateNavy
+                    )
+                    Text(
+                        text = "Tap to choose a photo",
+                        fontFamily = AlumniSansSc,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = Muted
+                    )
+                }
+            }
+        )
+        if (!coverUri.isNullOrBlank()) {
             Text(
                 text = "TAP TO REPLACE",
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Medium,
-                fontSize = 11.sp,
-                letterSpacing = 1.sp,
-                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                letterSpacing = 0.8.sp,
+                color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(8.dp)
+                    .padding(10.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             )
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    painter = painterResource(id = R.drawable.tab_create_plus),
-                    contentDescription = null,
-                    tint = CreateNavy,
-                    modifier = Modifier.size(28.dp)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "ADD COVER IMAGE",
-                    fontFamily = AlumniSansSc,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    letterSpacing = 1.sp,
-                    color = CreateNavy
-                )
-                Text(
-                    text = "Tap to choose a photo",
-                    fontFamily = AlumniSansSc,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 12.sp,
-                    color = Muted
-                )
-            }
         }
     }
 }
@@ -424,10 +442,16 @@ private fun FormTextField(
                 Text(
                     text = placeholder,
                     fontFamily = AlumniSansSc,
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
                     color = Muted
                 )
             },
+            textStyle = LocalTextStyle.current.copy(
+                fontFamily = AlumniSansSc,
+                fontSize = 16.sp,
+                lineHeight = 22.sp
+            ),
             singleLine = singleLine,
             minLines = minLines,
             isError = error != null,
@@ -441,9 +465,10 @@ private fun FormTextField(
         if (error != null) {
             Text(
                 text = error,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.error,
                 fontFamily = AlumniSansSc,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp)
             )
         }
@@ -456,7 +481,8 @@ private fun FieldLabel(text: String) {
         text = text,
         fontFamily = AlumniSansSc,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp
+        fontSize = 13.sp,
+        lineHeight = 16.sp
     )
 }
 
@@ -484,20 +510,20 @@ private fun PickerField(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .heightIn(min = 60.dp)
                 .clip(RoundedCornerShape(13.dp))
                 .background(Color.White)
                 .border(
                     1.dp,
                     if (error != null) {
-                        androidx.compose.material3.MaterialTheme.colorScheme.error
+                        MaterialTheme.colorScheme.error
                     } else {
                         BorderGray
                     },
                     RoundedCornerShape(13.dp)
                 )
                 .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -505,7 +531,7 @@ private fun PickerField(
                     painter = painterResource(id = iconRes),
                     contentDescription = null,
                     tint = Muted,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
@@ -513,16 +539,19 @@ private fun PickerField(
                         text = label,
                         fontFamily = AlumniSansSc,
                         fontWeight = FontWeight.Normal,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         color = Muted
                     )
                     Text(
                         text = value ?: placeholder,
                         fontFamily = AlumniSansSc,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
                         color = if (value != null) Color.Black else Muted,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -530,9 +559,10 @@ private fun PickerField(
         if (error != null) {
             Text(
                 text = error,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.error,
                 fontFamily = AlumniSansSc,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp)
             )
         }
@@ -558,7 +588,8 @@ private fun TimePickerDialog(
                 text = title,
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
+                fontSize = 18.sp,
+                lineHeight = 24.sp
             )
         },
         text = {

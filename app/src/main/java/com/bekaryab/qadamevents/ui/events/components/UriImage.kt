@@ -1,68 +1,57 @@
 package com.bekaryab.qadamevents.ui.events.components
 
-import android.content.Context
-import android.graphics.ImageDecoder
-import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 
 /**
- * Decodes a content:// URI to an [ImageBitmap] off the main thread, or null
- * when there is no URI or decoding fails. Callers always keep a tinted
- * placeholder fallback, so images degrade gracefully. No image-loading
- * dependency required.
+ * Loads `content://`, `file://`, or `https://` event cover images through
+ * Coil's [AsyncImage] (automatic downsampling, memory/disk caching, and safe
+ * API 24+ decoding). Renders [fallback] underneath while loading or if
+ * [uriString] is null/fails to decode.
  */
 @Composable
-fun rememberContentImageBitmap(uriString: String?): ImageBitmap? {
+fun EventCoverImage(
+    uriString: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    fallback: @Composable BoxScope.() -> Unit = {}
+) {
     val context = LocalContext.current
-    var bitmap by remember(uriString) { mutableStateOf<ImageBitmap?>(null) }
+    var loadFailed by remember(uriString) { mutableStateOf(false) }
 
-    LaunchedEffect(uriString) {
-        bitmap = if (uriString == null) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                decodeContentBitmap(context, Uri.parse(uriString))
-            }
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        if (uriString.isNullOrBlank() || loadFailed) {
+            fallback()
         }
-    }
-
-    return bitmap
-}
-
-private fun decodeContentBitmap(context: Context, uri: Uri): ImageBitmap? {
-    return try {
-        if (Build.VERSION.SDK_INT >= 28) {
-            val source = ImageDecoder.createSource(context.contentResolver, uri)
-            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                val longest = maxOf(info.size.width, info.size.height)
-                if (longest > 1024) {
-                    val ratio = 1024.0 / longest
-                    decoder.setTargetSize(
-                        (info.size.width * ratio).toInt(),
-                        (info.size.height * ratio).toInt()
-                    )
-                }
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }.asImageBitmap()
-        } else {
-            @Suppress("DEPRECATION")
-            MediaStore.Images.Media
-                .getBitmap(context.contentResolver, uri)
-                ?.asImageBitmap()
+        if (!uriString.isNullOrBlank() && !loadFailed) {
+            AsyncImage(
+                model = remember(uriString, context) {
+                    ImageRequest.Builder(context)
+                        .data(uriString)
+                        .crossfade(true)
+                        .build()
+                },
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                onError = { loadFailed = true },
+                modifier = Modifier.fillMaxSize()
+            )
         }
-    } catch (_: Exception) {
-        null
     }
 }

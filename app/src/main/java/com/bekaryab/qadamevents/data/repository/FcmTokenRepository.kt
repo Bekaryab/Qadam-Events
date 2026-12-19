@@ -1,11 +1,11 @@
 package com.bekaryab.qadamevents.data.repository
 
+import com.bekaryab.qadamevents.data.util.safeCall
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessaging
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -61,14 +61,6 @@ class FcmTokenRepository(
     private fun requireUid(): String =
         firebaseAuth.currentUser?.uid
             ?: throw IllegalStateException("Sign in to sync notifications")
-
-    private suspend fun <T> safeCall(block: suspend () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        Result.failure(error)
-    }
 
     private companion object {
         const val USERS = "users"

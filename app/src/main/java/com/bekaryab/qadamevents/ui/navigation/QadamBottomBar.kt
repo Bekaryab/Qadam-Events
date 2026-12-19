@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.bekaryab.qadamevents.R
 
@@ -78,10 +83,10 @@ fun QadamBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            QadamTab.values().forEach { tab ->
+            QadamTab.entries.forEach { tab ->
                 TabItem(
                     tab = tab,
                     selected = tab == selectedTab,
@@ -100,61 +105,61 @@ private fun RowScope.TabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
+            .clickable(onClick = onClick)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(36.dp)
-        ) {
-            when {
-                // Create keeps its dark-indigo rounded square in every state.
-                tab == QadamTab.Create -> Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .background(CreateSquare, RoundedCornerShape(10.dp))
-                ) {
-                    Icon(
-                        painter = painterResource(id = tab.iconRes),
-                        contentDescription = tab.label,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Selected tab: white icon on a purple circle with a subtle glow.
-                selected -> Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = CircleShape,
-                            clip = false,
-                            spotColor = SelectedPurple.copy(alpha = 0.35f),
-                            ambientColor = SelectedPurple.copy(alpha = 0.35f)
-                        )
-                        .background(SelectedPurple, CircleShape)
-                ) {
-                    Icon(
-                        painter = painterResource(id = tab.iconRes),
-                        contentDescription = tab.label,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                else -> Icon(
+        when {
+            // Create keeps its dark-indigo rounded square in every state.
+            tab == QadamTab.Create -> Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(CreateSquare, RoundedCornerShape(10.dp))
+            ) {
+                Icon(
                     painter = painterResource(id = tab.iconRes),
                     contentDescription = tab.label,
-                    tint = NavyIcon,
-                    modifier = Modifier.size(24.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
                 )
             }
-        }
 
+            // Selected tab: white icon on a purple circle with a subtle glow.
+            selected -> Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .shadow(
+                        elevation = 6.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        spotColor = SelectedPurple.copy(alpha = 0.35f),
+                        ambientColor = SelectedPurple.copy(alpha = 0.35f)
+                    )
+                    .background(SelectedPurple, CircleShape)
+            ) {
+                Icon(
+                    painter = painterResource(id = tab.iconRes),
+                    contentDescription = tab.label,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            else -> Icon(
+                painter = painterResource(id = tab.iconRes),
+                contentDescription = tab.label,
+                tint = NavyIcon,
+                modifier = Modifier.size(24.dp)
+            )
+        }
     }
 }
 

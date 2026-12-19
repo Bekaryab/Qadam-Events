@@ -15,7 +15,9 @@ class QadamEventsApp : Application() {
         super.onCreate()
 
         startKoin {
-            androidLogger()
+            if (BuildConfig.DEBUG) {
+                androidLogger()
+            }
 
             androidContext(this@QadamEventsApp)
 

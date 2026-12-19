@@ -2,27 +2,39 @@
 package com.bekaryab.qadamevents.ui.auth
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,12 +43,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bekaryab.qadamevents.R
 import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
+import kotlinx.coroutines.launch
 
 private val AlumniSansSC = FontFamily(
     Font(R.font.alumni_sans_sc_black)
@@ -54,172 +69,172 @@ private val LifePathFamily = FontFamily(
 fun RegisterScreen(
     state: AuthUiState,
     onRegister: (String, String, String) -> Unit,
-    onOpenLogin: () -> Unit
+    onOpenLogin: () -> Unit,
+    onSocialClick: (String) -> Unit = {}
 ) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var phone by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // Full-screen cyan design background fills edge-to-edge; outer
-            // horizontal margins removed so #BFE0E1 reaches screen edges.
-            // Full-height parent (no scroll here) so the weighted Spacer below can
-            // anchor the card toward the bottom responsively on any screen height.
-            .background(OuterBackground)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        AuthBackgroundSlot()
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                // Cyan block fills the same screen area, rectangular, no rounded corners.
-                .background(color = OuterBackground)
-                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
         ) {
             Column(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 RegistrationHeader(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Responsive push: consumes all free vertical space, so the whole
-                // card sits near the bottom with only the 12dp block padding left
-                // as a small balanced bottom gap. Collapses to 0 on short screens
-                // instead of a hardcoded offset that would clip content.
-                Spacer(modifier = Modifier.weight(1f))
-
-                AuthCard {
-                    Text(
-                        text = "CREATE ACCOUNT",
-                        fontFamily = AlumniSansSC,
-                        fontSize = 25.sp,
-                        color = Color.Black
-                    )
-
-                    Text(
-                        text = "SIGN IN TO CONTINUE YOUR JOURNEY",
-                        modifier = Modifier.fillMaxWidth(),
-                        fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 20.sp,
-                        lineHeight = 24.sp,
-                        letterSpacing = 0.sp,
-                        color = Color.Black.copy(alpha = 0.5f),
-                        textAlign = TextAlign.Start
-                    )
-
-                    AuthTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = "Email",
-                        keyboardType = KeyboardType.Email,
-                        enabled = !state.isLoading
-                    )
-
-                    AuthTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        label = "Phone Number",
-                        keyboardType = KeyboardType.Phone,
-                        enabled = !state.isLoading
-                    )
-
-                    AuthTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = "Password",
-                        password = true,
-                        enabled = !state.isLoading
-                    )
-
-                    AuthTextField(
-                        value = confirmPassword,
-                        onValueChange = { confirmPassword = it },
-                        label = "Confirm Password",
-                        password = true,
-                        enabled = !state.isLoading
-                    )
-
-                    if (state.errorMessage != null) {
-                        Text(
-                            text = state.errorMessage,
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.error,
-                            fontFamily = AlumniSansSc,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-
-                    SubmitButton(
-                        // Phone stays UI-only: the ViewModel/repository take
-                        // (email, password, confirmPassword); Firebase is
-                        // email/password, and validation ignores the phone.
-                        onClick = {
-                            onRegister(email.trim(), password, confirmPassword)
-                        },
-                        isLoading = state.isLoading
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OrDivider()
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    SocialButtonsRow()
-
-                    Row(
-                        // Spacing to the social row comes from the card's uniform
-                        // 10dp arrangement; no extra top padding (the old +6dp
-                        // stacked to 16dp and pushed the row too far down).
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "ALREADY HAVE AN ACCOUNT?",
-                            fontFamily = AlumniSansSc,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 9.sp,
-                            color = Muted
-                        )
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        androidx.compose.material3.TextButton(
-                            onClick = onOpenLogin
-                        ) {
-                            Text(
-                                text = "LOGIN",
-                                fontFamily = AlumniSansSc,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 10.sp,
-                                color = Purple
-                            )
+                RegisterFormCard(
+                    state = state,
+                    onRegister = onRegister,
+                    onOpenLogin = onOpenLogin,
+                    onSocialClick = { provider ->
+                        onSocialClick(provider)
+                        scope.launch {
+                            snackbarHostState.showSnackbar("$provider sign-in coming soon")
                         }
                     }
-                }
+                )
             }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }
 
 @Composable
-private fun RegistrationHeader(
-    modifier: Modifier = Modifier
+fun RegisterFormCard(
+    state: AuthUiState,
+    onRegister: (String, String, String) -> Unit,
+    onOpenLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSocialClick: (String) -> Unit = {}
 ) {
-    // Assumptions: Figma canvas origin is top-left of the cyan block; exact canvas
-    // width is unknown, but layer widths (365 / 264) imply a ~365-400dp phone canvas.
-    // We scale Figma 120/96sp by (availableWidth / 365) so oversized type is preserved
-    // on wide screens yet never clips on narrow phones. Box is the positioning
-    // container; each heading is placed independently with align + offset, and the
-    // vertical overlap is intentional per the reference image.
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+
+    AuthCard(modifier = modifier) {
+        QuickAuthButtons(
+            onGoogleClick = { onSocialClick("Google") },
+            onFacebookClick = { onSocialClick("Facebook") },
+            enabled = !state.isLoading
+        )
+
+        OrDivider()
+
+        AuthTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = "Email address",
+            iconRes = R.drawable.ic_email,
+            keyboardType = KeyboardType.Email,
+            imeAction = ImeAction.Next,
+            enabled = !state.isLoading
+        )
+
+        AuthTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = "Password",
+            iconRes = R.drawable.ic_lock,
+            password = true,
+            imeAction = ImeAction.Done,
+            enabled = !state.isLoading
+        )
+
+        if (state.errorMessage != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFFFFEBEE).copy(alpha = 0.95f)
+            ) {
+                Text(
+                    text = state.errorMessage,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = Color(0xFFB3261E),
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        SubmitButton(
+            onClick = {
+                onRegister(email.trim(), password, password)
+            },
+            isLoading = state.isLoading,
+            label = "Create an account"
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Already have an account?",
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Normal,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                color = Color.White.copy(alpha = 0.88f)
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Text(
+                text = "Sign in",
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                color = Color.White,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .clickable(onClick = onOpenLogin)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun RegistrationHeader(
+    modifier: Modifier = Modifier,
+    topLineModifier: Modifier = Modifier,
+    bottomLineModifier: Modifier = Modifier,
+    sharedResources: Auth3DModelResources? = null,
+    isModelActive: Boolean = true
+) {
+    val resources = sharedResources ?: rememberAuth3DModelResources()
+
+    // Responsive 365dp reference scaling preserving original Figma proportions:
+    // find_your_app.glb replaces white FIND YOUR (full-width upper layer),
+    // life_path_app.glb replaces purple LIFE PATH (lower right overlapping layer),
+    // with styled text fallback if 3D initialization fails.
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth()
     ) {
@@ -231,44 +246,65 @@ private fun RegistrationHeader(
         val findLineHeight = (112f * scale).sp
         val lifeLineHeight = (115f * scale).sp
 
-        // LIFE PATH sits substantially right and slightly lower, overlapping FIND YOUR.
-        // Offset tuned so overlap stays readable: FIND bottom at 112, LIFE top at
-        // 56 (moved up ~20dp), preserving intent without burying LIFE in FIND.
-        val lifeOffsetX = (92f * scale).dp
-        val lifeOffsetY = (56f * scale).dp
-        // Total height = offset + LIFE layer height (covers FIND layer + overlap).
-        val headerHeight = ((56f + 115f) * scale).dp
+        val lifeOffsetY = (58f * scale).dp
+        val headerHeight = (196f * scale).dp
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(headerHeight)
         ) {
-            Text(
-                text = "FIND YOUR",
-                modifier = Modifier.align(Alignment.TopStart),
-                fontFamily = FindYourFamily,
-                fontWeight = FontWeight.Black,
-                fontSize = findFontSize,
-                lineHeight = findLineHeight,
-                color = Color.White,
-                textAlign = TextAlign.Start,
-                maxLines = 1,
-                softWrap = false
-            )
-            Text(
-                text = "LIFE PATH",
+            AuthHeaderModel3D(
+                assetPath = "models/find_your_app.glb",
+                isActive = isModelActive,
+                resources = resources,
+                fallbackAlignment = Alignment.CenterStart,
+                targetFill = 0.92,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = lifeOffsetX, y = lifeOffsetY),
-                fontFamily = LifePathFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = lifeFontSize,
-                lineHeight = lifeLineHeight,
-                color = Purple,
-                textAlign = TextAlign.Start,
-                maxLines = 1,
-                softWrap = false
+                    .fillMaxWidth(0.95f)
+                    .height((108f * scale).dp)
+                    .offset(y = (6f * scale).dp)
+                    .then(topLineModifier),
+                fallbackContent = {
+                    Text(
+                        text = "FIND YOUR",
+                        fontFamily = FindYourFamily,
+                        fontWeight = FontWeight.Black,
+                        fontSize = findFontSize,
+                        lineHeight = findLineHeight,
+                        color = Color.White,
+                        textAlign = TextAlign.Start,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            )
+            AuthHeaderModel3D(
+                assetPath = "models/life_path_app.glb",
+                isActive = isModelActive,
+                resources = resources,
+                fallbackAlignment = Alignment.CenterEnd,
+                targetFill = 0.92,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .fillMaxWidth(0.76f)
+                    .height((96f * scale).dp)
+                    .offset(y = lifeOffsetY)
+                    .then(bottomLineModifier),
+                fallbackContent = {
+                    Text(
+                        text = "LIFE PATH",
+                        fontFamily = LifePathFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = lifeFontSize,
+                        lineHeight = lifeLineHeight,
+                        color = Purple,
+                        textAlign = TextAlign.Start,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             )
         }
     }

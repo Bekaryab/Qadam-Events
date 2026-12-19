@@ -1,177 +1,228 @@
 package com.bekaryab.qadamevents.ui.explore
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bekaryab.qadamevents.R
-import com.bekaryab.qadamevents.data.local.SampleExploreEvents
 import com.bekaryab.qadamevents.domain.model.Event
-import com.bekaryab.qadamevents.ui.auth.Purple
-import com.bekaryab.qadamevents.ui.events.create.EventCategories
-import com.bekaryab.qadamevents.ui.events.components.rememberContentImageBitmap
+import com.bekaryab.qadamevents.ui.events.components.CornerDockedDateBadge
+import com.bekaryab.qadamevents.ui.events.components.EventCoverImage
+import com.bekaryab.qadamevents.ui.events.components.FeatheredGlassyBottomOverlay
 import com.bekaryab.qadamevents.ui.theme.AlumniSansSc
-import kotlinx.coroutines.delay
+import com.bekaryab.qadamevents.ui.theme.QadamBackground
+import com.bekaryab.qadamevents.ui.theme.QadamDivider
+import com.bekaryab.qadamevents.ui.theme.QadamMutedText
+import com.bekaryab.qadamevents.ui.theme.QadamNavy
+import com.bekaryab.qadamevents.ui.theme.QadamPurple
 import kotlinx.coroutines.launch
 
-private val ExploreNavy = Color(0xFF2E3768)
-private val ExploreMuted = Color(0xFF7B8AA0)
-private val FieldGray = Color(0xFF9AA3B2)
+private val ExploreNavy = QadamNavy
+private val ExploreMuted = QadamMutedText
 
-/** Compact event discovery screen. Filter/search/bookmark state lives in [ExploreViewModel]. */
+private val HeroGradientPalettes = listOf(
+    listOf(Color(0xFF5D76A8), Color(0xFF2D3C5E)),
+    listOf(Color(0xFF4F877D), Color(0xFF254846)),
+    listOf(Color(0xFF7B63B8), Color(0xFF3E2D6E))
+)
+
+/** Modern event discovery screen with location detection, compact chips, calendar strip, and hero cards. */
 @Composable
 fun ExploreScreen(
     viewModel: ExploreViewModel,
+    onOpenEvent: (Event) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val query by viewModel.query.collectAsState()
-    val feed by viewModel.feed.collectAsState()
-    val upcomingOnly by viewModel.upcomingOnly.collectAsState()
-    val selectedCategory by viewModel.category.collectAsState()
-    val bookmarks by viewModel.bookmarkedIds.collectAsState()
-    val communityPosts by viewModel.communityPosts.collectAsState()
-    val popular by viewModel.popular.collectAsState()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val feed by viewModel.feed.collectAsStateWithLifecycle()
+    val bookmarks by viewModel.bookmarkedIds.collectAsStateWithLifecycle()
+    val communityPosts by viewModel.communityPosts.collectAsStateWithLifecycle()
+    val popular by viewModel.popular.collectAsStateWithLifecycle()
+    val displayedMonthStart by viewModel.displayedMonthStart.collectAsStateWithLifecycle()
+    val selectedDateMillis by viewModel.selectedDateMillis.collectAsStateWithLifecycle()
+    val calendarDays by viewModel.calendarDays.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         viewModel.loadCommunityPosts()
     }
 
-    var filterOpen by remember { mutableStateOf(false) }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var notificationsOpen by remember { mutableStateOf(false) }
+    var hasUnreadNotifications by rememberSaveable { mutableStateOf(true) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun soon(message: String) {
         scope.launch { snackbarHostState.showSnackbar(message) }
     }
 
-    val interests = remember {
-        listOf(
-            ExploreInterest("Technology", R.drawable.ic_code, Color.White, "Tech"),
-            ExploreInterest("Design", R.drawable.ic_pencil, Color.White, "Design"),
-            ExploreInterest("Business", R.drawable.ic_work, Color.White, "Startup"),
-            ExploreInterest("Art", R.drawable.ic_palette, Color.White, "Art")
-        )
-    }
-
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(QadamBackground)
+            .statusBarsPadding()
+    ) {
+        @OptIn(ExperimentalFoundationApi::class)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header") {
                 ExploreLocationHeader(
-                    viewModel = viewModel
-                )
-            }
-
-            item(key = "search") {
-                SearchField(
+                    viewModel = viewModel,
                     query = query,
+                    searchExpanded = searchExpanded || query.isNotBlank(),
+                    hasUnreadNotifications = hasUnreadNotifications && popular.isNotEmpty(),
                     onQueryChange = viewModel::setQuery,
-                    onFilterClick = { filterOpen = true }
+                    onSearchToggle = { searchExpanded = true },
+                    onSearchCloseOrClear = {
+                        if (query.isNotBlank()) {
+                            viewModel.setQuery("")
+                        } else {
+                            searchExpanded = false
+                        }
+                    },
+                    onNotificationClick = {
+                        hasUnreadNotifications = false
+                        notificationsOpen = true
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
 
             item(key = "feeds") {
                 FeedPills(
                     selected = feed,
-                    onSelect = viewModel::selectFeed
+                    onSelect = viewModel::selectFeed,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
 
-            item(key = "featured") {
-                FeaturedCarousel(
-                    events = SampleExploreEvents.popular,
-                    onOpen = { soon("Event details are coming soon") }
+            stickyHeader(key = "calendar-strip") {
+                HorizontalCalendarStrip(
+                    eventCount = popular.size,
+                    displayedMonthStart = displayedMonthStart,
+                    availableMonths = viewModel.availableMonths,
+                    days = calendarDays,
+                    selectedDateMillis = selectedDateMillis,
+                    onSelectMonth = viewModel::selectMonth,
+                    onSelectDate = viewModel::selectDate
                 )
             }
 
-            item(key = "interests-head") {
-                SectionHead(
-                    title = "Explore by interest",
-                    onSeeAll = { soon("All interests are coming soon") }
-                )
+            if (popular.isEmpty()) {
+                item(key = "empty-events") {
+                    EmptyFeed(
+                        feed = feed,
+                        query = query,
+                        hasDateFilter = selectedDateMillis != null,
+                        onClearFilters = viewModel::clearFilters,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+            } else {
+                items(
+                    items = popular,
+                    key = { event ->
+                        if (event.ownerUid != null) "user-${event.id}"
+                        else "sample-${event.id}"
+                    }
+                ) { event ->
+                    HeroEventCard(
+                        event = event,
+                        saved = event.id in bookmarks,
+                        onBookmark = { viewModel.toggleBookmark(event.id) },
+                        onOpen = { onOpenEvent(event) },
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
             }
 
-            item(key = "interests") {
-                InterestsRow(
-                    interests = interests,
-                    onPick = { viewModel.setQuery(it.query) }
-                )
-            }
-
-            if (feed == ExploreFeed.FOR_YOU) {
+            if (feed == ExploreFeed.FOR_YOU && selectedDateMillis == null) {
                 item(key = "community-head") {
                     SectionHead(
                         title = "Community Posts",
-                        onSeeAll = { soon("All community posts are coming soon") }
+                        onSeeAll = { soon("All community posts are coming soon") },
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
 
@@ -183,13 +234,17 @@ fun ExploreScreen(
                     is CommunityPostsUiState.Error -> item(key = "community-error") {
                         CommunityPostsError(
                             message = state.message,
-                            onRetry = viewModel::retryCommunityPosts
+                            onRetry = viewModel::retryCommunityPosts,
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
 
                     is CommunityPostsUiState.Success -> if (state.posts.isEmpty()) {
                         item(key = "community-empty") {
-                            CommunityPostsEmpty(query = query)
+                            CommunityPostsEmpty(
+                                query = query,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
                         }
                     } else {
                         items(state.posts, key = { "post-${it.id}" }) { post ->
@@ -197,31 +252,10 @@ fun ExploreScreen(
                                 post = post,
                                 saved = post.id in bookmarks,
                                 onBookmark = { viewModel.toggleBookmark(post.id) },
-                                onOpen = { soon("Post details are coming soon") }
+                                onOpen = { onOpenEvent(post) },
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
-                    }
-                }
-            } else {
-                item(key = "popular-head") {
-                    SectionHead(
-                        title = "Popular near you",
-                        onSeeAll = { soon("All events are coming soon") }
-                    )
-                }
-
-                if (popular.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyFeed(feed = feed, query = query)
-                    }
-                } else {
-                    items(popular, key = { it.id }) { event ->
-                        PopularRow(
-                            event = event,
-                            saved = event.id in bookmarks,
-                            onBookmark = { viewModel.toggleBookmark(event.id) },
-                            onOpen = { soon("Event details are coming soon") }
-                        )
                     }
                 }
             }
@@ -235,243 +269,127 @@ fun ExploreScreen(
         )
     }
 
-    if (filterOpen) {
-        AlertDialog(
-            onDismissRequest = { filterOpen = false },
-            title = {
-                Text(
-                    text = "Filters",
-                    fontFamily = AlumniSansSc,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = ExploreNavy
-                )
-            },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Category",
-                        fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
-                        color = ExploreMuted
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    // Date-range and location filters omitted: no backing data.
-                    @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedCategory == null,
-                            onClick = { viewModel.setCategory(null) },
-                            label = {
-                                Text(
-                                    text = "All",
-                                    fontFamily = AlumniSansSc,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        )
-                        EventCategories.forEach { category ->
-                            FilterChip(
-                                selected = selectedCategory == category,
-                                onClick = { viewModel.setCategory(category) },
-                                label = {
-                                    Text(
-                                        text = category,
-                                        fontFamily = AlumniSansSc,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { viewModel.setUpcomingOnly(!upcomingOnly) }
-                    ) {
-                        Checkbox(
-                            checked = upcomingOnly,
-                            onCheckedChange = viewModel::setUpcomingOnly
-                        )
-                        Text(
-                            text = "Upcoming events only",
-                            fontFamily = AlumniSansSc,
-                            fontSize = 14.sp,
-                            color = ExploreNavy
-                        )
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.clearFilters()
-                        filterOpen = false
-                    }
-                ) {
-                    Text(
-                        text = "Clear all",
-                        fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { filterOpen = false }) {
-                    Text(
-                        text = "Apply",
-                        fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp
-                    )
-                }
+    if (notificationsOpen) {
+        ExploreNotificationsDialog(
+            events = popular.take(4),
+            onDismiss = { notificationsOpen = false },
+            onOpenEvent = { event ->
+                notificationsOpen = false
+                onOpenEvent(event)
             }
         )
     }
 }
 
 @Composable
-private fun ExploreHeader(onLocationClick: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Explore",
-            fontFamily = AlumniSansSc,
-            fontWeight = FontWeight.Black,
-            fontSize = 30.sp,
-            lineHeight = 32.sp,
-            color = ExploreNavy,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onLocationClick)
-                .padding(vertical = 4.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_place),
-                contentDescription = null,
-                tint = ExploreNavy,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = "Almaty, Kazakhstan",
-                fontFamily = AlumniSansSc,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                color = ExploreNavy,
-                maxLines = 1
-            )
-            Icon(
-                painter = painterResource(id = R.drawable.ic_expand_more),
-                contentDescription = "Change location",
-                tint = ExploreMuted,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onFilterClick: () -> Unit
+private fun ExploreNotificationsDialog(
+    events: List<Event>,
+    onDismiss: () -> Unit,
+    onOpenEvent: (Event) -> Unit
 ) {
-    // Transparent row directly on the page background: no pill, no border,
-    // no shadow. The 40dp filter target sets the row height.
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            painter = painterResource(id = R.drawable.tab_explore_search),
-            contentDescription = null,
-            tint = ExploreNavy,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    fontFamily = AlumniSansSc,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 14.sp,
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_notifications),
+                    contentDescription = null,
+                    tint = QadamPurple,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = "Notifications",
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
                     color = ExploreNavy
-                ),
-                modifier = Modifier.fillMaxWidth(),
-                decorationBox = { inner ->
-                    if (query.isEmpty()) {
-                        Text(
-                            text = "Find events, people, interests",
-                            fontFamily = AlumniSansSc,
-                            fontSize = 13.sp,
-                            color = FieldGray,
-                            maxLines = 1
-                        )
+                )
+            }
+        },
+        text = {
+            if (events.isEmpty()) {
+                Text(
+                    text = "You're all caught up. New event reminders and updates will appear here.",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = ExploreMuted
+                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    events.forEachIndexed { index, event ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onOpenEvent(event) }
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = event.title,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                                color = ExploreNavy,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${event.time} · ${event.location}",
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.5.sp,
+                                color = ExploreMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (index < events.lastIndex) {
+                            HorizontalDivider(color = QadamDivider.copy(alpha = 0.5f))
+                        }
                     }
-                    inner()
                 }
-            )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Close",
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold,
+                    color = QadamPurple
+                )
+            }
         }
-        // Plain 40dp touch target: IconButton would enforce a 48dp minimum
-        // and stretch the row back to pill height.
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onFilterClick)
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_tune),
-                contentDescription = "Filters",
-                tint = ExploreNavy,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
+    )
 }
 
 @Composable
 private fun FeedPills(
     selected: ExploreFeed,
-    onSelect: (ExploreFeed) -> Unit
+    onSelect: (ExploreFeed) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    // Local UI chrome state (like filterOpen below): collapsing never changes
-    // the selected feed, so content is preserved across collapse/restore.
-    var collapsed by remember { mutableStateOf(false) }
-    val options = ExploreFeed.values()
+    // Original collapsing feed strip: tapping a pill glides it to the left
+    // edge, slides unselected pills out to the right, and reveals the ×
+    // restore button in lockstep, paired with tactile press scaling & glow.
+    var collapsed by rememberSaveable { mutableStateOf(false) }
+    val options = ExploreFeed.entries
     val selectedIndex = options.indexOf(selected)
-    // One shared 400ms fraction drives every pill's slide + fade together, so
-    // they stay synchronized with no per-item timing drift.
     val collapseFraction by animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
         animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
         label = "feed-collapse"
     )
 
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        // Exact pitch math preserves the original 8dp gaps: each pill is
-        // (maxWidth - 3*gap)/4 wide. All four slots stay laid out at all
-        // times, so restore lands on the EXACT original positions and no
-        // duplicates or overlapping copies ever render.
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val gap = 8.dp
         val pillW = (maxWidth - gap * 3f) / 4f
         val pitch = pillW + gap
@@ -483,394 +401,581 @@ private fun FeedPills(
             modifier = Modifier
                 .fillMaxWidth()
                 .clipToBounds(),
-            horizontalArrangement = Arrangement.spacedBy(gap)
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             options.forEachIndexed { index, option ->
                 val isSelected = option == selected
-                // Selected pill ends at the left edge: its slot starts at
-                // index*pitch, so it travels left by exactly that far. EVERY
-                // other pill (including ones left of it) exits right, past
-                // the row end — never leaving a gap on the left.
                 val travelPx = when {
                     isSelected -> -(index * pitchPx)
                     else -> rowPx - index * pitchPx
                 }
+                val interactionSource = remember { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val pressScale by animateFloatAsState(
+                    targetValue = if (isPressed) 0.94f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "feed-pill-scale"
+                )
+                val bgColor by animateColorAsState(
+                    targetValue = if (isSelected) QadamPurple else Color.White,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "feed-pill-bg"
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) Color.White else ExploreNavy,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "feed-pill-fg"
+                )
+
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .graphicsLayer {
                             translationX = travelPx * collapseFraction
                             alpha = if (isSelected) 1f else 1f - collapseFraction
+                            scaleX = pressScale
+                            scaleY = pressScale
                         }
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (isSelected) Purple else Color.White)
                         .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
                             enabled = !collapsed || isSelected,
                             onClick = {
                                 onSelect(option)
                                 collapsed = true
                             }
                         )
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = 6.dp)
                 ) {
-                    Text(
-                        text = option.label,
-                        fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        // Tight line box: the inherited 24sp bodyLarge line would
-                        // add ~9dp of dead space inside every pill.
-                        lineHeight = 15.sp,
-                        color = if (isSelected) Color.White else ExploreNavy,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    val pillShape = RoundedCornerShape(50)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .clip(pillShape)
+                            .background(bgColor)
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) {
+                                    Color.White.copy(alpha = 0.25f)
+                                } else {
+                                    Color.Black.copy(alpha = 0.06f)
+                                },
+                                shape = pillShape
+                            )
+                            .padding(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = option.label,
+                            fontFamily = AlumniSansSc,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            lineHeight = 16.sp,
+                            color = textColor,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
 
-        // × rides with the selected pill: it starts at the pill's original
-        // slot center and glides to just right of the pill's final left-edge
-        // position, driven by the SAME collapse fraction (perfectly in sync).
-        // The overlay Box itself is transparent and lets clicks pass through.
         val selectedSlotCenterX = pitch * (selectedIndex.toFloat() + 0.5f)
-        val collapsedX = pillW + gap + 18.dp
+        val collapsedX = pillW + gap + 24.dp
         val closeCenterX =
             selectedSlotCenterX * (1f - collapseFraction) + collapsedX * collapseFraction
         Box(
             modifier = Modifier.matchParentSize(),
-            contentAlignment = Alignment.TopStart
+            contentAlignment = Alignment.CenterStart
         ) {
             AnimatedVisibility(
                 visible = collapsed,
                 enter = fadeIn(tween(250)) + scaleIn(initialScale = 0.6f, animationSpec = tween(250)),
                 exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.6f, animationSpec = tween(200)),
-                modifier = Modifier.offset(x = closeCenterX - 18.dp)
+                modifier = Modifier.offset(x = closeCenterX - 24.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
                         .clickable(onClick = { collapsed = false })
                 ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color.White, CircleShape)
+                            .border(1.dp, Color.Black.copy(alpha = 0.06f), CircleShape)
+                    ) {
+                        Text(
+                            text = "×",
+                            fontFamily = AlumniSansSc,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            lineHeight = 18.sp,
+                            color = ExploreNavy,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizontalCalendarStrip(
+    eventCount: Int,
+    displayedMonthStart: Long,
+    availableMonths: List<MonthOption>,
+    days: List<CalendarDayUi>,
+    selectedDateMillis: Long?,
+    onSelectMonth: (Long) -> Unit,
+    onSelectDate: (Long?) -> Unit
+) {
+    var monthMenuOpen by remember { mutableStateOf(false) }
+    val dayListState = rememberLazyListState()
+
+    LaunchedEffect(displayedMonthStart, days) {
+        val todayIndex = days.indexOfFirst { it.isToday }
+        val firstEventIndex = days.indexOfFirst { it.hasEvents }
+        val target = when {
+            todayIndex >= 0 -> (todayIndex - 1).coerceAtLeast(0)
+            firstEventIndex >= 0 -> (firstEventIndex - 1).coerceAtLeast(0)
+            else -> 0
+        }
+        dayListState.scrollToItem(target)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(QadamBackground)
+            .padding(top = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (eventCount == 1) "1 Event" else "$eventCount Events",
+                    fontFamily = AlumniSansSc,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                    color = ExploreNavy,
+                    maxLines = 1
+                )
+
+                if (selectedDateMillis != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSelectDate(null) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Show all dates",
+                            fontFamily = AlumniSansSc,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            color = QadamPurple
+                        )
+                    }
+                }
+            }
+
+            Box {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { monthMenuOpen = true }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
                     Text(
-                        text = "×",
+                        text = ExploreViewModel.formatMonthYear(displayedMonthStart),
                         fontFamily = AlumniSansSc,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
                         lineHeight = 18.sp,
                         color = ExploreNavy,
-                        textAlign = TextAlign.Center
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_expand_more),
+                        contentDescription = "Select month",
+                        tint = ExploreMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = monthMenuOpen,
+                    onDismissRequest = { monthMenuOpen = false }
+                ) {
+                    availableMonths.forEach { month ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = month.label,
+                                    fontFamily = AlumniSansSc,
+                                    fontWeight = if (month.monthStartMillis == displayedMonthStart) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Normal
+                                    },
+                                    fontSize = 15.sp,
+                                    color = if (month.monthStartMillis == displayedMonthStart) {
+                                        QadamPurple
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            },
+                            onClick = {
+                                monthMenuOpen = false
+                                onSelectMonth(month.monthStartMillis)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        LazyRow(
+            state = dayListState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items(days, key = { it.dayStartMillis }) { day ->
+                CalendarDayCell(
+                    day = day,
+                    selected = day.dayStartMillis == selectedDateMillis,
+                    onClick = { onSelectDate(day.dayStartMillis) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(color = QadamDivider.copy(alpha = 0.45f))
+    }
+}
+
+@Composable
+private fun CalendarDayCell(
+    day: CalendarDayUi,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .width(48.dp)
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp)
+    ) {
+        Text(
+            text = day.weekdayInitial,
+            fontFamily = AlumniSansSc,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            color = when {
+                selected -> ExploreNavy
+                day.isToday -> QadamPurple
+                else -> ExploreMuted
+            },
+            maxLines = 1
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        selected -> ExploreNavy
+                        day.isToday -> QadamPurple.copy(alpha = 0.14f)
+                        day.hasEvents -> Color.White
+                        else -> Color.Transparent
+                    }
+                )
+        ) {
+            Text(
+                text = day.dayNumber,
+                fontFamily = AlumniSansSc,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                color = when {
+                    selected -> Color.White
+                    day.isToday -> QadamPurple
+                    else -> ExploreNavy
+                },
+                maxLines = 1
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        selected && day.hasEvents -> ExploreNavy
+                        day.hasEvents -> QadamPurple
+                        else -> Color.Transparent
+                    }
+                )
+        )
+    }
+}
+
+@Composable
+private fun HeroEventCard(
+    event: Event,
+    saved: Boolean,
+    onBookmark: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = HeroGradientPalettes[event.id.hashCode().mod(HeroGradientPalettes.size)]
+    val shape = RoundedCornerShape(24.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(290.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                clip = false,
+                spotColor = Color(0xFF1B202D).copy(alpha = 0.18f),
+                ambientColor = Color(0xFF1B202D).copy(alpha = 0.10f)
+            )
+            .clip(shape)
+            .background(Brush.verticalGradient(palette))
+            .clickable(onClick = onOpen)
+    ) {
+        // Full-bleed cover image filling the card.
+        EventCoverImage(
+            uriString = event.coverImageUri,
+            contentDescription = event.title,
+            modifier = Modifier.fillMaxSize(),
+            fallback = {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_events),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.22f),
+                    modifier = Modifier.size(64.dp)
+                )
+            }
+        )
+
+        // Bottom ~45% velvety matte dark charcoal-navy (#1B202D) frosted fade.
+        FeatheredGlassyBottomOverlay(
+            coverImageUri = event.coverImageUri,
+            fadeStartFraction = 0.36f,
+            blurRadius = 18.dp
+        )
+
+        if (event.dateBadge.isNotBlank()) {
+            CornerDockedDateBadge(
+                dateBadge = event.dateBadge,
+                modifier = Modifier.align(Alignment.TopStart)
+            )
+        }
+
+        if (event.category.isNotBlank()) {
+            CornerDockedCategoryBadge(
+                category = event.category,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomStart)
+                .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = event.title,
+                    fontFamily = AlumniSansSc,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 21.sp,
+                    lineHeight = 25.sp,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_place),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.80f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = event.location,
+                        fontFamily = AlumniSansSc,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        color = Color.White.copy(alpha = 0.90f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_schedule),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.80f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = event.time,
+                        fontFamily = AlumniSansSc,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        color = Color.White.copy(alpha = 0.90f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onBookmark,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .background(Color.White, CircleShape)
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = if (saved) R.drawable.ic_bookmark
+                            else R.drawable.ic_bookmark_outline
+                        ),
+                        contentDescription = if (saved) "Remove bookmark" else "Bookmark event",
+                        tint = if (saved) QadamPurple else ExploreNavy,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CornerDockedCategoryBadge(
+    category: String,
+    modifier: Modifier = Modifier
+) {
+    val badgeShape = RoundedCornerShape(bottomStart = 18.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(badgeShape)
+            .background(Color.White, badgeShape)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = category,
+            fontFamily = AlumniSansSc,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            lineHeight = 14.sp,
+            letterSpacing = 0.5.sp,
+            color = QadamPurple,
+            maxLines = 1
+        )
     }
 }
 
 @Composable
 private fun SectionHead(
     title: String,
-    onSeeAll: () -> Unit
+    onSeeAll: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
             color = ExploreNavy,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Text(
-            text = "See all",
-            fontFamily = AlumniSansSc,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            color = Purple,
-            maxLines = 1,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onSeeAll)
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun FeaturedCarousel(
-    events: List<Event>,
-    onOpen: () -> Unit
-) {
-    // Graceful degenerates: nothing for zero events, a static banner for one.
-    if (events.isEmpty()) return
-    if (events.size == 1) {
-        Column {
-            Spacer(modifier = Modifier.height(2.dp))
-            FeaturedBanner(event = events[0], onOpen = onOpen)
-        }
-        return
-    }
-    // Virtual infinite loop over the real list: no duplicated data, no gaps.
-    // The start page is centered so swiping works both ways immediately.
-    val pageCount = Int.MAX_VALUE
-    val startPage = (pageCount / 2) - ((pageCount / 2) % events.size)
-    val pagerState = rememberPagerState(initialPage = startPage) { pageCount }
-    // Lifecycle-safe timer: this coroutine is cancelled automatically when
-    // the carousel leaves composition. It never fights an active swipe, and
-    // advancing one adjacent page at a time keeps motion smooth with no jumps.
-    LaunchedEffect(pagerState) {
-        while (true) {
-            delay(7500)
-            if (!pagerState.isScrollInProgress) {
-                pagerState.animateScrollToPage(
-                    page = pagerState.currentPage + 1,
-                    animationSpec = tween(
-                        durationMillis = 1300,
-                        easing = FastOutSlowInEasing
-                    )
-                )
-            }
-        }
-    }
-    Column {
-        Spacer(modifier = Modifier.height(2.dp))
-        // Pages are exactly 32dp narrower than the viewport, so the current
-        // card stays fully readable while a 32dp edge of the next card peeks
-        // in from the right on every screen width.
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clipToBounds(),
-                pageSpacing = 8.dp,
-                pageSize = PageSize.Fixed(maxWidth - 32.dp),
-                key = { it }
-            ) { index ->
-                // Each page binds its own event, so title/date/location always
-                // correspond to the currently displayed banner.
-                FeaturedBanner(event = events[index % events.size], onOpen = onOpen)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FeaturedBanner(
-    event: Event,
-    onOpen: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(150.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFFC9D4F2), Color(0xFF9FB4DD))
-                )
-            )
-            .clickable(onClick = onOpen)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.55f)
-                    )
-                )
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomStart)
-                .padding(10.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
         ) {
             Text(
-                text = event.title,
+                text = "See all",
                 fontFamily = AlumniSansSc,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = event.time,
-                fontFamily = AlumniSansSc,
-                fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.85f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = event.location,
-                fontFamily = AlumniSansSc,
-                fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.85f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun InterestsRow(
-    interests: List<ExploreInterest>,
-    onPick: (ExploreInterest) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        interests.forEach { interest ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(interest.background)
-                    .clickable(onClick = { onPick(interest) })
-                    .padding(horizontal = 6.dp, vertical = 12.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = interest.iconRes),
-                    contentDescription = null,
-                    tint = ExploreNavy,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = interest.label,
-                    fontFamily = AlumniSansSc,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp,
-                    color = ExploreNavy,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PopularRow(
-    event: Event,
-    saved: Boolean,
-    onBookmark: () -> Unit,
-    onOpen: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.White, RoundedCornerShape(14.dp))
-            .clickable(onClick = onOpen)
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PopularThumb(coverUri = event.coverImageUri, seed = event.id)
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = event.title,
-                fontFamily = AlumniSansSc,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
-                lineHeight = 15.sp,
-                color = ExploreNavy,
-                maxLines = 2,
-                minLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = event.time,
-                fontFamily = AlumniSansSc,
-                fontSize = 11.sp,
-                color = ExploreMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_place),
-                    contentDescription = null,
-                    tint = ExploreMuted,
-                    modifier = Modifier.size(12.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = event.location,
-                    fontFamily = AlumniSansSc,
-                    fontSize = 11.sp,
-                    color = ExploreMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        IconButton(
-            onClick = onBookmark,
-            modifier = Modifier.size(40.dp)
-        ) {
-            Icon(
-                painter = painterResource(
-                    id = if (saved) R.drawable.ic_bookmark
-                    else R.drawable.ic_bookmark_outline
-                ),
-                contentDescription = if (saved) "Remove bookmark" else "Bookmark event",
-                tint = if (saved) Purple else ExploreMuted,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun PopularThumb(
-    coverUri: String?,
-    seed: String
-) {
-    val tones = remember {
-        listOf(Color(0xFFDDE3F2), Color(0xFFD8E8E4), Color(0xFFE9E2F2))
-    }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .width(96.dp)
-            .height(84.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(tones[seed.hashCode().mod(tones.size)])
-    ) {
-        val cover = rememberContentImageBitmap(coverUri)
-        if (cover != null) {
-            Image(
-                bitmap = cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_schedule),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(28.dp)
+                lineHeight = 18.sp,
+                color = QadamPurple,
+                maxLines = 1
             )
         }
     }
@@ -885,7 +990,7 @@ private fun CommunityPostsLoading() {
         contentAlignment = Alignment.Center
     ) {
         CircularProgressIndicator(
-            color = Purple,
+            color = QadamPurple,
             modifier = Modifier.size(28.dp)
         )
     }
@@ -894,10 +999,11 @@ private fun CommunityPostsLoading() {
 @Composable
 private fun CommunityPostsError(
     message: String,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -906,20 +1012,21 @@ private fun CommunityPostsError(
             text = message,
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Medium,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
             color = ExploreMuted,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(10.dp))
         Button(
             onClick = onRetry,
-            colors = ButtonDefaults.buttonColors(containerColor = Purple)
+            colors = ButtonDefaults.buttonColors(containerColor = QadamPurple)
         ) {
             Text(
                 text = "Retry",
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
+                fontSize = 15.sp,
                 color = Color.White
             )
         }
@@ -927,9 +1034,12 @@ private fun CommunityPostsError(
 }
 
 @Composable
-private fun CommunityPostsEmpty(query: String) {
+private fun CommunityPostsEmpty(
+    query: String,
+    modifier: Modifier = Modifier
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 24.dp),
         contentAlignment = Alignment.Center
@@ -942,7 +1052,8 @@ private fun CommunityPostsEmpty(query: String) {
             },
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Medium,
-            fontSize = 13.sp,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
             color = ExploreMuted,
             textAlign = TextAlign.Center
         )
@@ -954,14 +1065,16 @@ private fun CommunityPostCard(
     post: Event,
     saved: Boolean,
     onBookmark: () -> Unit,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
             .background(Color.White, RoundedCornerShape(14.dp))
             .clickable(onClick = onOpen)
-            .padding(12.dp),
+            .padding(14.dp),
         verticalAlignment = Alignment.Top
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -969,8 +1082,8 @@ private fun CommunityPostCard(
                 text = post.title,
                 fontFamily = AlumniSansSc,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                lineHeight = 16.sp,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
                 color = ExploreNavy,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -980,26 +1093,27 @@ private fun CommunityPostCard(
                 Text(
                     text = post.description,
                     fontFamily = AlumniSansSc,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
                     color = ExploreMuted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .background(Color(0xFFF0EDF9), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = post.category,
                         fontFamily = AlumniSansSc,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 10.sp,
-                        color = Purple,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        color = QadamPurple,
                         maxLines = 1
                     )
                 }
@@ -1008,24 +1122,26 @@ private fun CommunityPostCard(
                     painter = painterResource(id = R.drawable.ic_place),
                     contentDescription = null,
                     tint = ExploreMuted,
-                    modifier = Modifier.size(12.dp)
+                    modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = post.location,
                     fontFamily = AlumniSansSc,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     color = ExploreMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = post.time,
                 fontFamily = AlumniSansSc,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 color = ExploreMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1034,43 +1150,73 @@ private fun CommunityPostCard(
         Spacer(modifier = Modifier.width(8.dp))
         IconButton(
             onClick = onBookmark,
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 painter = painterResource(
                     id = if (saved) R.drawable.ic_bookmark
-                        else R.drawable.ic_bookmark_outline
+                    else R.drawable.ic_bookmark_outline
                 ),
                 contentDescription = if (saved) "Remove saved post" else "Save post",
-                tint = if (saved) Purple else ExploreMuted,
+                tint = if (saved) QadamPurple else ExploreMuted,
                 modifier = Modifier.size(22.dp)
             )
         }
     }
 }
+
 @Composable
 private fun EmptyFeed(
     feed: ExploreFeed,
-    query: String
+    query: String,
+    hasDateFilter: Boolean,
+    onClearFilters: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 24.dp),
-        contentAlignment = Alignment.Center
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.70f))
+            .padding(vertical = 28.dp, horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_schedule),
+            contentDescription = null,
+            tint = ExploreMuted,
+            modifier = Modifier.size(36.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = when {
                 query.isNotBlank() -> "No events match “$query”"
+                hasDateFilter -> "No events scheduled for this date"
                 feed == ExploreFeed.PEOPLE -> "No people to show yet"
                 feed == ExploreFeed.PLACES -> "No places to show yet"
                 else -> "No events yet"
             },
             fontFamily = AlumniSansSc,
             fontWeight = FontWeight.Medium,
-            fontSize = 13.sp,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
             color = ExploreMuted,
             textAlign = TextAlign.Center
         )
+        if (hasDateFilter || query.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(
+                onClick = onClearFilters,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(
+                    text = "Reset filters",
+                    fontFamily = AlumniSansSc,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = QadamPurple
+                )
+            }
+        }
     }
 }
